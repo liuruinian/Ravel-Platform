@@ -357,3 +357,28 @@ API-Key 删除、解绑、用户禁用、租户暂停和租户删除都采用失
 以下细节不改变领域边界，由实现阶段依据当前仓库约定决定：HTTP 客户端选择 WebClient 或 JDK HttpClient、Outbox 处理器注册方式、分页字段命名、Flyway 索引命名、前端组件库的具体选择、Mock APISIX 的测试服务器实现。
 
 本设计需要用户批准后，才能进入实现计划和源码开发。
+
+## 14. 用户确认与独立检查后的设计修订
+
+用户已确认以下事项：
+
+- `apisix_ak_custom_binds` 尚未部署或可以按新迁移创建。本次 V14 迁移将按用户提供的完整 DDL 创建它，不做历史数据兼容分支。
+- AES-GCM KEK 从 Kubernetes Secret 或环境变量 `RAVEL_API_KEY_KEK` 注入，并支持 `RAVEL_API_KEY_KEK_VERSION`。密文格式保留 `AK:<key-version>:<base64url(iv+ciphertext+tag)>`。没有对应版本 KEK 时只允许查询元数据，禁止轮换或同步，避免错误解密。
+- `apisix_ak_custom_binds` 直接作为客户绑定聚合的持久化表，`status=1` 表示客户绑定可用，`status=0` 表示客户禁用。客户身份使用表内快照字段，不新增独立客户表。
+- OpenAPI `servers` 作为路由上游来源，只有配置白名单中的 HTTPS 域名和端口可以被投影到 APISIX。禁止客户端在同步请求中直接指定未白名单的上游。
+
+独立检查提出的其他问题由实现阶段采用以下明确规则解决：
+
+- 审计使用新增的 append-only `ravel_audit_event` 表。记录 tenant、操作者、动作、资源、结果、目标和脱敏后的错误摘要，Secret 永不落库。默认保留 365 天，保留期通过配置覆盖。审计写入与本地聚合事务同提交，网关目标调用只追加同步结果审计。
+- API-Key 权限标识使用 `api-key:read`、`api-key:create`、`api-key:update`、`api-key:bind`、`api-key:rotate`、`api-key:delete`、`api-key:authorize`、`api-route:read`、`api-route:sync` 和 `api-gateway-sync:manage`。平台管理员拥有跨租户读权限，租户管理员的写入始终受 TenantContext 限制。平台管理员跨租户写操作必须显式携带 `tenantId`，并在 Adapter 通过权限和租户存在性校验。
+- 路由授权数量使用现有套餐 `quota_json` 新增 `apiKeyRoutes` 配额。Starter 默认 50，Growth 默认 500，未配置时默认 0。平台管理员不能绕过租户套餐配额，只有套餐管理流程能提升限额。超限错误编码为 `API_KEY_ROUTE_QUOTA_EXCEEDED`。
+- `ravel_openapi_source` 由平台管理员通过 CRUD 接口维护，敏感访问凭证引用 Kubernetes Secret，不保存明文。同步接口使用 `sourceCode`，支持单来源同步和平台管理员全量同步。
+- OpenAPI 重同步时，消失的 operation 标记为 `STALE`，撤销其所有 grant，并删除对应 APISIX Route。RouteCode 优先使用稳定的 `operationId`，没有 operationId 时使用规范化的 `METHOD + path` 哈希。路径或方法变更被视为旧路由失效和新路由注册，不能复用旧授权。
+- APISIX upstream 从 OpenAPI `servers` 解析，必须匹配 `ravel.apisix.openapi.allowed-upstreams` 的 host、port 和 scheme。解析结果写入 Route 的 upstream，禁止代理到环回地址、链路本地地址、私网地址和 metadata 地址，除非显式配置开发环境例外。
+- 通用 `OutboxRelay` 只负责 claim、派发和本地事件状态。APISIX 同步处理器在 transport 内维护 `ravel_api_gateway_sync_attempt` 的目标级状态，只有全部目标成功才返回成功。部分失败返回可重试异常，达到上限后由 Outbox 标记 DEAD，并保留目标级失败详情。
+- 同一 API-Key 的同步版本使用数据库聚合版本和授权集合版本的最大值形成 `desiredVersion`。处理器每次读取当前数据库状态，若事件版本小于当前版本则只执行当前状态校准，禁止旧事件回滚新 Secret 或授权。路由变更通过查询反向索引找到受影响 API-Key，写入新的 `ApiKeyGatewaySyncRequested`。
+- 用户有效状态只认 `ACTIVE`。用户禁用或软删除命令必须在同一事务内写入 API-Key 同步请求。租户状态只认 `ACTIVE`，暂停、删除和失效套餐均触发所有相关 Consumer 的删除同步。
+- API 路由不允许公开模式。`auth_required` 和 `acl_enabled` 在领域层固定为 `true`，保留字段用于查询兼容和未来策略扩展，Adapter 不接受关闭请求。禁用路由会删除 APISIX Route、撤销所有 grants 并保留 `DISABLED` 目录记录。
+- route disable、死信重放和 OpenAPI source CRUD 均提供 HTTP 接口。死信重放只允许 `api-gateway-sync:manage`，OpenAPI source 管理使用 `api-route:sync`，前端同步面板提供失败重试和重放入口。
+
+以上修订不改变已选择的方案 A，但把迁移、权限、密钥、同步和路由身份规则固定下来。设计批准后进入实现计划。
