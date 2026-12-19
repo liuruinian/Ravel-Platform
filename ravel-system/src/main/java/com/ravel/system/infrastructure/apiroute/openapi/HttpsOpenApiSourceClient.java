@@ -13,6 +13,8 @@ import org.apache.hc.core5.util.Timeout;
 import org.springframework.stereotype.Component;
 import java.net.*;
 import java.io.IOException;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 /** Pin TLS requests to validated addresses. Keep the original hostname for SNI and certificate verification. */
 @Component
@@ -62,15 +64,17 @@ public class HttpsOpenApiSourceClient implements OpenApiDocumentClient {
         var connections = PoolingHttpClientConnectionManagerBuilder.create().setDnsResolver(resolver)
                 .setDefaultConnectionConfig(ConnectionConfig.custom().setConnectTimeout(Timeout.ofSeconds(3))
                         .setSocketTimeout(Timeout.ofSeconds(5)).build()).build();
-        try (var http = HttpClients.custom().setConnectionManager(connections)
+        try (var deadlines = Executors.newSingleThreadScheduledExecutor(Thread.ofVirtual().factory());
+             var http = HttpClients.custom().setConnectionManager(connections)
                 .setDefaultRequestConfig(RequestConfig.custom().setResponseTimeout(Timeout.ofSeconds(5)).build())
                 .disableRedirectHandling().disableCookieManagement().disableAutomaticRetries().disableContentCompression().build()) {
-            return http.execute(get, response -> {
-                var entity = response.getEntity();
-                if (response.getCode() != 200 || entity == null) throw new IOException();
-                if (entity.getContentLength() > OpenApiRouteParser.MAX_BYTES) throw ApiRouteViolation.invalid();
-                return entity.getContent().readNBytes(OpenApiRouteParser.MAX_BYTES + 1);
-            });
+            // Socket timeouts alone do not bound a peer that continuously sends small chunks.
+            var deadline = deadlines.schedule(() -> { get.cancel(); }, 12, TimeUnit.SECONDS);
+            try {
+                return http.execute(get, new OpenApiDocumentResponse(get));
+            } finally {
+                deadline.cancel(false);
+            }
         } catch (IOException unavailable) {
             throw new ApiRouteViolation("OPENAPI_FETCH_FAILED", "Could not read the configured HTTPS document");
         }
