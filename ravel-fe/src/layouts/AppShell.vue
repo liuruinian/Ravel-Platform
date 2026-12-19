@@ -20,10 +20,10 @@
       <div v-if="sidebarExpanded" class="workspace-card">
         <div class="workspace-avatar"><Building2 :size="15" /></div>
         <div class="workspace-copy"><span>当前工作空间</span><strong>{{ auth.tenantId }}</strong></div>
-        <span class="workspace-live" title="空间运行正常" />
+        <span class="workspace-live" title="当前选择的空间" />
       </div>
 
-      <nav class="side-nav" aria-label="主导航">
+      <nav ref="sideNav" class="side-nav" aria-label="主导航">
         <div v-for="group in navGroups" :key="group.label" class="nav-group">
           <p v-if="sidebarExpanded" class="nav-label">{{ group.label }}</p>
           <RouterLink
@@ -43,7 +43,7 @@
       </nav>
 
       <div v-if="sidebarExpanded" class="sidebar-footer">
-        <div class="system-status"><span class="status-dot" /><span><b>系统运行正常</b><small>所有服务均已连接</small></span></div>
+        <div class="system-status"><ShieldCheck :size="17"/><span><b>{{ isPlatformAdmin ? '平台管理' : '企业空间' }}</b><small>{{ auth.tenantId }} · {{ auth.username }}</small></span></div>
         <div class="sidebar-version"><span>Ravel Platform</span><span>v0.1</span></div>
       </div>
     </aside>
@@ -88,7 +88,7 @@
         </div>
       </header>
 
-      <div class="page-content"><RouterView /></div>
+      <div class="page-content"><RouterView :key="auth.tenantId" /></div>
     </main>
 
     <div v-if="commandOpen" class="command-backdrop" @click.self="closeCommand">
@@ -107,14 +107,14 @@
 </template>
 
 <script lang="ts" setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { systemApi, type Tenant } from '@/api/system'
 import {
   Activity, ArrowUpRight, Bell, Building2, CalendarClock, ChevronDown, ChevronRight, CircleHelp, Code2,
   Files, FolderTree, KeyRound, LayoutDashboard, LogOut, Menu, PackageOpen, PanelLeftClose, PanelLeftOpen,
-  Search, ShieldCheck, UsersRound,
+  Search, ShieldCheck, UsersRound, Waypoints,
 } from 'lucide-vue-next'
 
 type NavItem = { to: string; label: string; icon: typeof LayoutDashboard; badge?: string }
@@ -127,6 +127,7 @@ const commandOpen = ref(false)
 const commandKeyword = ref('')
 const commandInput = ref<HTMLInputElement | null>(null)
 const tenants = ref<Tenant[]>([])
+const sideNav = ref<HTMLElement>()
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
@@ -150,17 +151,22 @@ const operationsNav: NavItem[] = [
   { to: '/scheduler', label: '调度任务', icon: CalendarClock },
   { to: '/api-usage', label: 'API 调用量', icon: Activity },
 ]
-const navGroups = [
+const gatewayNav = computed<NavItem[]>(() => [
+  ...(auth.can('api-key:read') ? [{to: '/api-keys', label: 'API-Key 管理', icon: KeyRound}] : []),
+  ...(auth.can('api-route:read') ? [{to: '/api-routes', label: 'API 路由', icon: Waypoints}] : []),
+])
+const navGroups = computed(() => [
   { label: '工作区', items: primaryNav },
   { label: '治理中心', items: governanceNav },
+  ...(gatewayNav.value.length ? [{label: '开放平台', items: gatewayNav.value}] : []),
   { label: '运营工具', items: operationsNav },
-]
-const allNavItems = [...primaryNav, ...governanceNav, ...operationsNav]
-const isPlatformAdmin = computed(() => auth.roles.includes('PLATFORM_ADMIN'))
+])
+const allNavItems = computed(() => navGroups.value.flatMap(group => group.items))
+const isPlatformAdmin = computed(() => auth.isPlatformAdmin)
 const canSwitchTenant = computed(() => isPlatformAdmin.value)
-const currentTitle = computed(() => String(route.meta.title ?? ({ dashboard: '工作台', tenants: '企业空间', users: '用户管理', organizations: '组织架构', roles: '角色管理', menus: '菜单管理', permissions: '权限策略', assignments: '授权中心', packages: '产品与订阅', files: '文件管理', 'code-generation': '代码生成', scheduler: '调度任务', 'api-usage': 'API 调用量' } as Record<string, string>)[String(route.name)] ?? '工作台'))
-const currentSection = computed(() => navGroups.find(group => group.items.some(item => item.to === route.path))?.label ?? '工作区')
-const commandResults = computed(() => allNavItems.filter(item => item.label.toLowerCase().includes(commandKeyword.value.trim().toLowerCase())))
+const currentTitle = computed(() => String(route.meta.title ?? ({ dashboard: '工作台', tenants: '企业空间', users: '用户管理', organizations: '组织架构', roles: '角色管理', menus: '菜单管理', permissions: '权限策略', assignments: '授权中心', packages: '产品与订阅', files: '文件管理', 'code-generation': '代码生成', scheduler: '调度任务', 'api-usage': 'API 调用量', 'api-keys': 'API-Key 管理' } as Record<string, string>)[String(route.name)] ?? '工作台'))
+const currentSection = computed(() => navGroups.value.find(group => group.items.some(item => item.to === route.path))?.label ?? '工作区')
+const commandResults = computed(() => allNavItems.value.filter(item => item.label.toLowerCase().includes(commandKeyword.value.trim().toLowerCase())))
 
 function toggleSidebar() {
   collapsed.value = !collapsed.value
@@ -178,6 +184,20 @@ function selectTenant(tenantId: string) { auth.tenantId = tenantId; localStorage
 function closeCommand() { commandOpen.value = false; commandKeyword.value = '' }
 function runCommand(to: string) { closeCommand(); router.push(to) }
 function handleShortcut(event: KeyboardEvent) { if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); commandOpen.value = true; nextTick(() => commandInput.value?.focus()) } }
-onMounted(() => window.addEventListener('keydown', handleShortcut))
+function revealCurrentPage() {
+  const nav = sideNav.value
+  const item = nav?.querySelector<HTMLElement>('[aria-current="page"]')
+  if (!nav || !item) return
+  const box = nav.getBoundingClientRect()
+  const row = item.getBoundingClientRect()
+  if (row.bottom > box.bottom || row.top < box.top) {
+    nav.scrollTop += row.top - box.top - box.height / 2 + row.height / 2
+  }
+}
+watch([() => route.path, mobileNavOpen, collapsed], revealCurrentPage, {flush: 'post'})
+onMounted(() => {
+  revealCurrentPage()
+  window.addEventListener('keydown', handleShortcut)
+})
 onBeforeUnmount(() => window.removeEventListener('keydown', handleShortcut))
 </script>

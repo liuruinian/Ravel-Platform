@@ -25,6 +25,14 @@ const router = createRouter({
                 {path: 'code-generation', name: 'code-generation', component: () => import('@/views/CodeGenerationView.vue')},
                 {path: 'scheduler', name: 'scheduler', component: () => import('@/views/SchedulerView.vue')},
                 {path: 'api-usage', name: 'api-usage', component: () => import('@/views/ApiUsageView.vue')},
+                {
+                    path: 'api-keys', name: 'api-keys', component: () => import('@/views/api-key/ApiKeyPage.vue'),
+                    meta: {title: 'API-Key 管理', permission: 'api-key:read'},
+                },
+                {
+                    path: 'api-routes', name: 'api-routes', component: () => import('@/views/api-key/ApiRoutePage.vue'),
+                    meta: {title: 'API 路由', permission: 'api-route:read'},
+                },
             ],
         },
     ],
@@ -33,6 +41,7 @@ const router = createRouter({
 router.beforeEach((to) => {
     const auth = useAuthStore()
     if (!to.meta.public && !auth.isAuthenticated) return {name: 'login', query: {redirect: to.fullPath}}
+    if (typeof to.meta.permission === 'string' && !auth.can(to.meta.permission)) return {name: 'dashboard'}
     if (to.name === 'login' && auth.isAuthenticated) return {name: 'dashboard'}
 })
 
