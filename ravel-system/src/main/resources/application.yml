@@ -80,12 +80,22 @@ seata:
     tm-rollback-retry-count: 3
 
 ravel:
-  minio:
+  storage:
     endpoint: ${MINIO_ENDPOINT:http://127.0.0.1:9000}
     access-key: ${MINIO_ACCESS_KEY:change-me}
     secret-key: ${MINIO_SECRET_KEY:change-me}
     region: ${MINIO_REGION:cn-dev-1}
     bucket: ${MINIO_BUCKET:ravel-platform}
+    max-file-size-bytes: ${RAVEL_STORAGE_MAX_FILE_SIZE_BYTES:52428800}
+    allowed-extensions: ${RAVEL_STORAGE_ALLOWED_EXTENSIONS:pdf,png,jpg,jpeg,gif,webp,txt,csv,xlsx,docx,zip}
+    allowed-content-types: ${RAVEL_STORAGE_ALLOWED_CONTENT_TYPES:application/pdf,image/png,image/jpeg,image/gif,image/webp,text/plain,text/csv,application/zip,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.wordprocessingml.document}
+    virus-scan-enabled: ${RAVEL_STORAGE_VIRUS_SCAN_ENABLED:false}
+    virus-scanner-host: ${RAVEL_STORAGE_VIRUS_SCANNER_HOST:127.0.0.1}
+    virus-scanner-port: ${RAVEL_STORAGE_VIRUS_SCANNER_PORT:3310}
+    download-url-ttl: ${RAVEL_STORAGE_DOWNLOAD_URL_TTL:5m}
+    deletion-worker-batch-size: ${RAVEL_STORAGE_DELETION_BATCH_SIZE:50}
+    deletion-worker-max-attempts: ${RAVEL_STORAGE_DELETION_MAX_ATTEMPTS:8}
+    deletion-worker-delay-ms: ${RAVEL_STORAGE_DELETION_WORKER_DELAY_MS:5000}
   tenant:
     retention-days: ${RAVEL_TENANT_RETENTION_DAYS:30}
     cleanup:

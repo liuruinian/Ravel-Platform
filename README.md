@@ -14,6 +14,7 @@ Alibaba、Nacos、Spring Security、MyBatis-Plus、动态数据源、PostgreSQL�
 | `ravel-common`                          | 统一响应、异常处理、Trace ID                          |
 | `ravel-api`                             | 跨服务 DTO 与声明                                 |
 | `ravel-starters/ravel-security-starter` | JWT Resource Server、租户上下文、租户请求过滤器           |
+| `ravel-starters/ravel-storage-starter` | 文件元数据、MinIO、病毒扫描、预签名下载、异步删除和死信重试 |
 | `ravel-gateway`                         | Gateway WebFlux、边缘 JWT 校验、CORS、Nacos 路由     |
 | `ravel-auth`                            | 基于 MyBatis-Plus 的持久化用户登录、角色权限加载和 JWT 签发     |
 | `ravel-system`                          | 租户与 IAM 微服务，包含组织、用户、角色、菜单、产品包、CQRS 和 RBAC   |
@@ -130,8 +131,7 @@ mybatis-plus:
 Flyway 迁移位于两个服务的 `db/migration` 目录。认证服务使用 `ravel_auth_flyway_history`
 ，系统服务使用 `ravel_system_flyway_history`，这样两个服务可以共享业务表而不会互相覆盖 Flyway 记录。
 
-核心 IAM 迁移包含全局租户、组织、用户、角色、菜单、用户角色、角色菜单、产品包和企业产品包关系。System 当前迁移版本为 V8，Auth
-当前迁移版本为 V5。已发布迁移保持不可变，后续结构变更使用新版本脚本。
+核心 IAM 迁移包含全局租户、组织、用户、角色、菜单、用户角色、角色菜单、产品包和企业产品包关系。System 当前迁移版本为 V13，包含文件元数据和 MinIO 删除任务死信表。Auth 当前迁移版本为 V5。已发布迁移保持不可变，后续结构变更使用新版本脚本。
 
 ## 环境配置
 
@@ -160,6 +160,14 @@ MINIO_ACCESS_KEY=CHANGE_ME
 MINIO_SECRET_KEY=CHANGE_ME
 MINIO_REGION=cn-dev-1
 MINIO_BUCKET=ravel-platform
+RAVEL_STORAGE_MAX_FILE_SIZE_BYTES=52428800
+RAVEL_STORAGE_ALLOWED_EXTENSIONS=pdf,png,jpg,jpeg,gif,webp,txt,csv,xlsx,docx,zip
+RAVEL_STORAGE_ALLOWED_CONTENT_TYPES=application/pdf,image/png,image/jpeg,image/gif,image/webp,text/plain,text/csv,application/zip,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.wordprocessingml.document
+RAVEL_STORAGE_VIRUS_SCAN_ENABLED=false
+RAVEL_STORAGE_VIRUS_SCANNER_HOST=127.0.0.1
+RAVEL_STORAGE_VIRUS_SCANNER_PORT=3310
+RAVEL_STORAGE_DOWNLOAD_URL_TTL=5m
+RAVEL_STORAGE_DELETION_MAX_ATTEMPTS=8
 ```
 
 ## 构建
@@ -232,7 +240,7 @@ Authorization: Bearer <accessToken>
 `ravel-fe` 使用 Vue 3、TypeScript、Vite、Pinia、Vue Router、Lucide 图标和 Naive UI。UI
 采用深色治理侧栏、浅色内容画布、渐变品牌视觉和卡片式数据层级，包含登录页、工作台、企业管理、用户管理、组织架构、角色管理、菜单管理、授权中心、产品包、文件管理、代码生成、调度任务和 API 调用量页面。
 
-运营工具的领域边界和接口契约见 [docs/frontend-operations-domain-contract.md](docs/frontend-operations-domain-contract.md)。文件管理通过 `ravel-system` 的文件适配器访问 MinIO，文件二进制不进入数据库，文件元数据和租户归属写入 `ravel_file_asset`。
+运营工具的领域边界和接口契约见 [docs/frontend-operations-domain-contract.md](docs/frontend-operations-domain-contract.md)。文件管理通过 `ravel-storage-starter` 提供的应用服务访问 MinIO，`ravel-system` 只实现 starter 的仓储和 Outbox 端口。文件二进制不进入数据库，文件元数据和租户归属写入 `ravel_file_asset`。元数据事务同时写入 `ravel_storage_deletion_task` 或 `ravel_outbox_event`，提交后由 Outbox Relay 和删除 Worker 异步处理。删除达到最大重试次数后会写入 `ravel_storage_deletion_dead_letter`。
 
 前端开发命令如下。
 

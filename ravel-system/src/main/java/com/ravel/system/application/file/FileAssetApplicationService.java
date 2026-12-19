@@ -1,52 +1,45 @@
 package com.ravel.system.application.file;
 
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.ravel.security.context.TenantContext;
-import com.ravel.system.domain.file.FileAsset;
-import com.ravel.system.domain.file.FileAssetStatus;
-import com.ravel.system.domain.file.ObjectStorage;
-import com.ravel.system.infrastructure.file.FileAssetMapper;
-import com.ravel.system.infrastructure.file.FileAssetPO;
+import com.ravel.storage.application.StorageDownloadUrlView;
+import com.ravel.storage.application.StorageFileService;
+import com.ravel.storage.application.StorageFileView;
+import com.ravel.storage.application.StorageUploadCommand;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
-import java.time.Instant;
 import java.util.List;
-import java.util.UUID;
 
+/**
+ * System-service adapter for the reusable storage starter. Business rules stay
+ * in the starter application and domain layers.
+ */
 @Service
 public class FileAssetApplicationService {
-    private final FileAssetMapper files;
-    private final ObjectStorage storage;
-    public FileAssetApplicationService(FileAssetMapper files, ObjectStorage storage) { this.files = files; this.storage = storage; }
+    private final StorageFileService storageFiles;
 
-    @Transactional
+    public FileAssetApplicationService(StorageFileService storageFiles) {
+        this.storageFiles = storageFiles;
+    }
+
     public FileAssetView upload(UploadFileCommand command) {
-        String tenantId = TenantContext.requireTenantId();
-        String id = UUID.randomUUID().toString();
-        String objectKey = tenantId + "/" + id + "/" + command.fileName();
-        FileAsset asset = FileAsset.uploaded(id, tenantId, command.fileName(), objectKey, command.contentType(), command.size(), command.uploadedBy(), Instant.now());
-        storage.put(objectKey, command.contentType(), command.size(), command.content());
-        files.insert(toPO(asset));
-        return FileAssetView.from(asset);
+        StorageFileView view = storageFiles.upload(new StorageUploadCommand(
+                command.fileName(), command.contentType(), command.size(), command.uploadedBy(), command.content()));
+        return toView(view);
     }
 
     public List<FileAssetView> list(ListFileAssetsQuery query) {
-        String tenantId = TenantContext.requireTenantId();
-        if (query.tenantId() != null && !tenantId.equals(query.tenantId())) throw new SecurityException("Tenant mismatch");
-        return files.findActiveByTenant(tenantId).stream().map(this::toDomain).map(FileAssetView::from).toList();
+        return storageFiles.list().stream().map(this::toView).toList();
     }
 
-    @Transactional
     public void delete(String id) {
-        String tenantId = TenantContext.requireTenantId();
-        FileAssetPO po = files.selectOne(new LambdaQueryWrapper<FileAssetPO>().eq(FileAssetPO::getId, id).eq(FileAssetPO::getTenantId, tenantId).isNull(FileAssetPO::getDeletedAt));
-        if (po == null) throw new IllegalArgumentException("File asset not found");
-        FileAsset asset = toDomain(po); asset.delete();
-        po.setStatus(FileAssetStatus.DELETED.name()); po.setDeletedAt(Instant.now()); files.updateById(po);
-        storage.remove(asset.objectKey());
+        storageFiles.delete(id);
     }
 
-    private FileAssetPO toPO(FileAsset asset) { FileAssetPO po = new FileAssetPO(); po.setId(asset.id()); po.setTenantId(asset.tenantId()); po.setName(asset.name()); po.setObjectKey(asset.objectKey()); po.setContentType(asset.contentType()); po.setSize(asset.size()); po.setUploadedBy(asset.uploadedBy()); po.setUploadedAt(asset.uploadedAt()); po.setStatus(asset.status().name()); return po; }
-    private FileAsset toDomain(FileAssetPO po) { return FileAsset.restore(po.getId(), po.getTenantId(), po.getName(), po.getObjectKey(), po.getContentType(), po.getSize() == null ? 0 : po.getSize(), po.getUploadedBy(), po.getUploadedAt(), FileAssetStatus.valueOf(po.getStatus())); }
+    public StorageDownloadUrlView downloadUrl(String id) {
+        return storageFiles.downloadUrl(id);
+    }
+
+    private FileAssetView toView(StorageFileView view) {
+        return new FileAssetView(view.id(), view.name(), view.objectKey(), view.contentType(), view.size(),
+                view.uploadedAt(), view.uploadedBy(), view.status());
+    }
 }

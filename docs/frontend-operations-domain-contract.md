@@ -33,7 +33,7 @@ PUT  /api/system/users/{id}/roles       { "ids": [3, 4] }
 
 ### 聚合边界
 
-`FileAsset` 只保存租户级文件元数据和对象键。文件二进制通过 `ObjectStorage` 领域端口访问，MinIO SDK 只能出现在 Infrastructure 层。
+`ManagedFile` 只保存租户级文件元数据和对象键。它携带租户归属并在删除前执行归属校验。文件二进制通过 starter 的 `ObjectStorageClient` 端口访问，MinIO SDK 只能出现在 Infrastructure 层。`ravel-storage-starter` 可以被其他微服务复用，业务服务只需要实现文件仓储、删除任务仓储和 Outbox 发布端口。
 
 ### 命令与查询
 
@@ -45,7 +45,12 @@ PUT  /api/system/users/{id}/roles       { "ids": [3, 4] }
 GET    /api/files/assets
 POST   /api/files/assets            multipart/form-data file
 DELETE /api/files/assets/{id}
+GET    /api/files/assets/{id}/download-url
 ```
+
+上传策略由 `ravel.storage` 配置统一控制，包含最大字节数、扩展名和内容类型白名单。开启 `RAVEL_STORAGE_VIRUS_SCAN_ENABLED` 后使用 ClamAV INSTREAM 协议扫描，扫描服务不可用时上传失败。下载接口只返回默认 5 分钟有效的预签名 URL，URL 有效期上限为 7 天。
+
+上传成功会在文件元数据事务中写入 `StorageFileUploaded` Outbox 记录。删除命令只软删除元数据并写入 `StorageFileDeletionRequested` 记录和删除任务，提交后由 Worker 异步删除 MinIO 对象。Worker 失败会按指数退避重试，超过 `RAVEL_STORAGE_DELETION_MAX_ATTEMPTS` 后把任务写入 `ravel_storage_deletion_dead_letter`，供运维补偿和审计查询。
 
 ## 代码生成
 
@@ -100,7 +105,7 @@ GET /api/system/api-usage?range=7d
 ## 事务和一致性
 
 - 授权关系变更在当前租户数据库事务中完成。
-- 文件元数据事务和对象删除通过 Outbox 事件最终一致。
+- 文件元数据、删除任务和 Outbox 行在同一数据库事务内提交。Outbox Relay 只处理已提交记录，对象删除由 Worker 最终一致地完成，死信记录保留失败原因和重试次数。
 - 调度任务状态变更与执行记录在同一任务聚合边界内保存，执行结果通过事件更新查询视图。
 - API 调用量采用异步聚合，控制台显示统计延迟时间和最后更新时间。
 
