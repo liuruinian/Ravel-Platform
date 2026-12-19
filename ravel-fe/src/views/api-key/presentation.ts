@@ -42,6 +42,8 @@ const errors: Record<string,string> = {
   APISIX_HTTP_401:'网关管理凭证无效，请检查目标配置。',
   APISIX_HTTP_403:'网关管理接口拒绝访问，请检查权限和网络白名单。',
   APISIX_TARGET_UNAVAILABLE:'投递目标已移除或停用，请核对目标配置。',
+  APISIX_PROJECTION_FAILED:'暂时无法读取网关所需数据，请检查数据库与迁移状态后重试。',
+  APISIX_DELIVERY_FAILED:'网关投递出现异常，请检查目标配置后重试。',
   APISIX_CONNECTION_FAILED:'网关连接超时或不可用。',
 }
 export function explain(code?:string) { return code ? errors[code] ?? code : '' }

@@ -37,7 +37,7 @@ import static org.assertj.core.api.Assertions.*;
         "ravel.outbox.poll-delay-ms=3600000", "ravel.apisix.enabled=false",
         "ravel.apisix.api-key.kek=MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=", "ravel.apisix.api-key.kek-version=v7"
 })
-@AutoConfigureMockMvc
+@AutoConfigureMockMvc(print = org.springframework.boot.webmvc.test.autoconfigure.MockMvcPrint.NONE)
 class ApiKeyControllerMockMvcTest {
     @Container static final PostgreSQLContainer<?> DATABASE = new PostgreSQLContainer<>("postgres:16-alpine");
 

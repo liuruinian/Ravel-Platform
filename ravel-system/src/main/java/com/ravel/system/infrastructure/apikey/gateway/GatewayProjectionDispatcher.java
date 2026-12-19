@@ -32,7 +32,12 @@ public class GatewayProjectionDispatcher implements OutboxProjection {
         try {
             change = "ApiKey".equals(event.aggregateType()) ? keys.load(event) : routes.load(event);
         } catch (DeliveryFailure failure) {
-            change = new GatewayChange(0, client -> { throw failure; });
+            change = new GatewayChange(attempts.recordedVersion(event), client -> { throw failure; });
+        } catch (RuntimeException readFailure) {
+            // Record failures even before an HTTP call. Raw database errors can contain sensitive data.
+            change = new GatewayChange(attempts.recordedVersion(event), client -> {
+                throw new DeliveryFailure("APISIX_PROJECTION_FAILED", true);
+            });
         }
         for (String missing : attempts.missingTargets(event)) {
             if (attempts.begin(event, missing, change.version())) {

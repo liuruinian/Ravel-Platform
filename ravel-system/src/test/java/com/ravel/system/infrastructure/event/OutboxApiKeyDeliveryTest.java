@@ -110,6 +110,32 @@ class OutboxApiKeyDeliveryTest {
         verify(west, times(2)).upsertConsumer(any());
     }
 
+    @Test void projectionReadFailureIsVisibleAndCanBeRetriedFromTheConsole() {
+        boundKey();
+        var query = new ListApiGatewaySyncFailuresQuery(1, 20);
+        // Simulate a temporarily unavailable read model in the isolated PostgreSQL container.
+        sql.execute("ALTER VIEW ravel_api_key_state RENAME TO unavailable_key_view");
+        try {
+            relay.relay();
+        } finally {
+            sql.execute("ALTER VIEW unavailable_key_view RENAME TO ravel_api_key_state");
+        }
+        assertThat(latestStatus()).isEqualTo("FAILED");
+        var errors = failures.listFailures(query).items();
+        assertThat(errors).hasSize(2).allSatisfy(row -> {
+            assertThat(row.lastError()).isEqualTo("APISIX_PROJECTION_FAILED");
+            assertThat(row.desiredVersion()).isOne();
+        });
+        verify(east, never()).upsertConsumer(any());
+        verify(west, never()).upsertConsumer(any());
+        recovery.retry(new RetryApiKeyGatewaySyncCommand(errors.getFirst().id(), "operator"));
+        relay.relay();
+        assertThat(latestStatus()).isEqualTo("SUCCEEDED");
+        assertThat(failures.listFailures(query).items()).isEmpty();
+        verify(east).upsertConsumer(any());
+        verify(west).upsertConsumer(any());
+    }
+
     @Test void repeatedErrorsReachDeadLetterAndNeverPersistSensitiveExceptions() {
         boundKey();
         doThrow(new IllegalStateException("do-not-persist-secret")).when(east).upsertConsumer(any());

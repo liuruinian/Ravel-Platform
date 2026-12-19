@@ -47,6 +47,14 @@ public class GatewaySyncAttempts {
         }
     }
 
+    /** Preserve the target snapshot when the read view itself is temporarily unavailable. */
+    public long recordedVersion(OutboxMessage event) {
+        return sql.queryForObject("""
+                SELECT coalesce(max(desired_version), 0) FROM ravel_api_gateway_sync_attempt
+                 WHERE outbox_event_id=? AND resource_type=? AND resource_id=?
+                """, Long.class, event.id(), event.aggregateType(), event.aggregateId());
+    }
+
     @Transactional
     public boolean begin(OutboxMessage event, String target, long version) {
         extendLease(event);
