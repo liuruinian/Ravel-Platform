@@ -1,6 +1,8 @@
 package com.ravel.system.infrastructure.apikey.gateway;
 
 import com.ravel.apisix.model.ApisixRoute;
+import com.ravel.system.infrastructure.apiroute.openapi.UpstreamAllowlistValidator;
+import com.ravel.system.domain.apiroute.ApiRouteViolation;
 import com.ravel.system.application.event.DeliveryFailure;
 import com.ravel.system.application.event.OutboxMessage;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -12,7 +14,10 @@ import java.net.URI;
 public class ApiRouteGatewayProjectionHandler {
     private final JdbcTemplate sql;
 
-    public ApiRouteGatewayProjectionHandler(JdbcTemplate sql) {
+    private final UpstreamAllowlistValidator validator;
+
+    public ApiRouteGatewayProjectionHandler(JdbcTemplate sql, UpstreamAllowlistValidator validator) {
+        this.validator = validator;
         this.sql = sql;
     }
 
@@ -30,8 +35,15 @@ public class ApiRouteGatewayProjectionHandler {
             String method = rs.getString("http_method");
             String path = rs.getString("uri_pattern");
             String server = rs.getString("upstream_url");
-            return new GatewayChange(version, client -> client.upsertRoute(
-                    ApisixRoute.secured(code, method, path, URI.create(server))));
+            return new GatewayChange(version, client -> {
+                try {
+                    URI upstream = URI.create(server);
+                    validator.upstream(upstream);
+                    client.upsertRoute(ApisixRoute.secured(code, method, path, upstream));
+                } catch (ApiRouteViolation denied) {
+                    throw new DeliveryFailure(denied.code(), "OPENAPI_DNS_FAILED".equals(denied.code()));
+                }
+            });
         }, Long.parseLong(event.aggregateId())).stream().findFirst()
                 .orElseThrow(() -> new DeliveryFailure("API_ROUTE_MISSING", false));
     }

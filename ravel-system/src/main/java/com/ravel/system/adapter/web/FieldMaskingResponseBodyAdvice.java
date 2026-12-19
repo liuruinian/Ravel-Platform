@@ -72,6 +72,22 @@ public class FieldMaskingResponseBodyAdvice implements ResponseBodyAdvice<Object
         }
         Map<String, Object> object = objectMapper.convertValue(value, new TypeReference<>() {
         });
+        // Jackson has already erased the item types in a page. Traverse the original records
+        // before returning their serialized fields so embedded mask annotations still apply.
+        if (value.getClass().isRecord()) {
+            for (RecordComponent component : value.getClass().getRecordComponents()) {
+                if (!object.containsKey(component.getName())) continue;
+                Object nested;
+                try {
+                    nested = component.getAccessor().invoke(value);
+                } catch (ReflectiveOperationException inaccessible) {
+                    throw new IllegalStateException("Cannot apply field policy", inaccessible);
+                }
+                if (nested instanceof Record || nested instanceof Collection<?> || nested instanceof Map<?, ?>) {
+                    object.put(component.getName(), maskValue(nested));
+                }
+            }
+        }
         for (RuleBinding binding : rules(value.getClass())) {
             FieldMaskRule rule = binding.rule();
             if (!object.containsKey(binding.fieldName())) {
@@ -97,6 +113,8 @@ public class FieldMaskingResponseBodyAdvice implements ResponseBodyAdvice<Object
                 || value instanceof Number
                 || value instanceof Boolean
                 || value instanceof Character
+                || value instanceof java.time.temporal.TemporalAccessor
+                || value instanceof java.util.UUID
                 || value.getClass().isEnum();
     }
 
@@ -114,7 +132,9 @@ public class FieldMaskingResponseBodyAdvice implements ResponseBodyAdvice<Object
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         if (authentication == null) return false;
         return authentication.getAuthorities().stream().anyMatch(authority ->
-                "ROLE_PLATFORM_ADMIN".equals(authority.getAuthority())
+                ("ROLE_PLATFORM_ADMIN".equals(authority.getAuthority())
+                        && com.ravel.security.context.TenantContext.getExecutionContext() != null
+                        && com.ravel.security.context.TenantContext.requireExecutionContext().platformScope())
                         || ("PERM_" + permission).equals(authority.getAuthority()));
     }
 

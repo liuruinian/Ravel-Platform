@@ -89,7 +89,11 @@ ravel:
         admin-url: ${RAVEL_APISIX_ADMIN_URL:http://127.0.0.1:9180}
         admin-api-key: ${RAVEL_APISIX_ADMIN_KEY:}
     openapi:
-      allowed-upstreams: ${RAVEL_APISIX_ALLOWED_UPSTREAMS:https://api.example.com:443}
+      allowed-documents: ${RAVEL_APISIX_ALLOWED_DOCUMENTS:}
+      allowed-upstreams: ${RAVEL_APISIX_ALLOWED_UPSTREAMS:}
+      allow-private-development: ${RAVEL_APISIX_ALLOW_PRIVATE_DEVELOPMENT:false}
+      # References must be explicitly pinned to the document origin before a bearer token is sent.
+      credential-origins: {}
     api-key:
       kek: ${RAVEL_API_KEY_KEK:}
       kek-version: ${RAVEL_API_KEY_KEK_VERSION:v1}
@@ -148,5 +152,3 @@ mybatis-plus:
   global-config:
     db-config:
       id-type: input
-
-

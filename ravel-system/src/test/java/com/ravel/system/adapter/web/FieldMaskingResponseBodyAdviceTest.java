@@ -32,6 +32,15 @@ class FieldMaskingResponseBodyAdviceTest {
     }
 
     @Test
+    void masksRecordsInsidePaginatedResponses() {
+        SecurityContextHolder.clearContext();
+        var user = new UserView(1L, "alice", "Alice", "alice@example.com", "13800138000", "ACTIVE", 2L);
+        var page = new com.ravel.system.application.apikey.query.PageResult<>(List.of(user), 1, 1, 25);
+        Object masked = advice.beforeBodyWrite(ApiResponse.ok(page, "trace-1"), null, null, null, null, null);
+        assertThat(((ApiResponse<?>) masked).data().toString()).contains("138******00").doesNotContain("alice@example.com");
+    }
+
+    @Test
     void preservesFieldWhenPermissionIsGranted() {
         SecurityContextHolder.getContext().setAuthentication(
                 new UsernamePasswordAuthenticationToken("alice", "n/a",
