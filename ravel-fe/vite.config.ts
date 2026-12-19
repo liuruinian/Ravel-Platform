@@ -11,7 +11,7 @@ export default defineConfig({
         // Keep the browser API URL same-origin while developing the SPA.
         // Vite forwards it to the Spring Cloud Gateway on port 8080.
         proxy: {
-            '/api': {
+            '/api/': {
                 target: 'http://127.0.0.1:8080',
                 changeOrigin: true,
             },
