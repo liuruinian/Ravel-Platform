@@ -22,7 +22,7 @@ public final class ApiKeyBinding {
                           EncryptedApiSecret secret, UserBinding userBinding,
                           ApiKeyLifecycleStatus status, long version) {
         this.id = Objects.requireNonNull(id, "id");
-        this.tenantId = Objects.requireNonNull(tenantId, "tenantId");
+        this.tenantId = new com.ravel.system.domain.tenant.TenantId(tenantId).value();
         this.customer = Objects.requireNonNull(customer, "customer");
         this.appKey = Objects.requireNonNull(appKey, "appKey");
         this.secret = Objects.requireNonNull(secret, "secret");
@@ -32,27 +32,50 @@ public final class ApiKeyBinding {
     }
 
     public static ApiKeyBinding create(ApiKeyCreationData data, Instant now) {
-        Objects.requireNonNull(data, "data");
-        Objects.requireNonNull(now, "now");
-        ApiKeyBinding binding = new ApiKeyBinding(new ApiKeyId(0), data.tenantId(), data.customer(), data.appKey(),
-                data.encryptedSecret(), null, ApiKeyLifecycleStatus.ENABLED, 0);
-        binding.domainEvents.add(new ApiKeyCreated("0", data.tenantId(), data.appKey().value(), now));
-        return binding;
+        return create(new ApiKeyId(0), data, now);
     }
 
+    public static ApiKeyBinding create(ApiKeyId id, ApiKeyCreationData data, Instant now) {
+        Objects.requireNonNull(data, "data");
+        Objects.requireNonNull(now, "now");
+        ApiKeyBinding binding = new ApiKeyBinding(Objects.requireNonNull(id, "id"), data.tenantId(), data.customer(), data.appKey(),
+                data.encryptedSecret(), null, ApiKeyLifecycleStatus.ENABLED, 0);
+        binding.domainEvents.add(new ApiKeyCreated(Long.toString(id.value()), data.tenantId(), data.appKey().value(), now));
+        return binding;
+    }
     public static ApiKeyBinding reconstitute(ApiKeyId id, String tenantId, CustomerIdentity customer, AppKey appKey,
                                              EncryptedApiSecret secret, UserBinding userBinding,
                                              ApiKeyLifecycleStatus status, long version) {
         return new ApiKeyBinding(id, tenantId, customer, appKey, secret, userBinding, status, version);
     }
 
+    public ApiKeyBinding requireVersion(String tenant, long expectedVersion) {
+        if (!tenantId.equals(tenant)) throw ApiKeyViolation.missing();
+        if (expectedVersion != version) throw ApiKeyViolation.conflict();
+        return this;
+    }
+
+    /** Customer edits cannot change the owner, AppKey or current enablement. */
+    public void editProfile(CustomerIdentity profile, Instant now) {
+        ensureMutable();
+        customer = Objects.requireNonNull(profile, "profile").withEnabled(status == ApiKeyLifecycleStatus.ENABLED);
+        version++;
+        domainEvents.add(new ApiKeyProfileUpdated(aggregateId(), tenantId, now));
+    }
+
+    public void requireKeyVersion(String configuredVersion) {
+        if (!secret.value().startsWith("AK:" + configuredVersion + ":")) {
+            throw new ApiKeyViolation("API_KEY_KEK_VERSION_UNAVAILABLE", "The encryption key version is unavailable");
+        }
+    }
+
     public void bindToUser(UserBinding requested, OwnershipDecision decision, Instant now) {
         Objects.requireNonNull(requested, "requested");
         Objects.requireNonNull(decision, "decision");
         ensureMutable();
-        if (!tenantId.equals(requested.tenantId())) throw new IllegalArgumentException("User binding tenant does not match API-Key tenant");
-        if (!customer.enabled()) throw new IllegalStateException("Customer is disabled");
-        if (!decision.allowed()) throw new IllegalArgumentException(decision.reason());
+        if (!tenantId.equals(requested.tenantId())) throw new ApiKeyViolation("API_KEY_USER_INVALID", "User binding tenant does not match API-Key tenant");
+        if (status != ApiKeyLifecycleStatus.ENABLED || !customer.enabled()) throw new ApiKeyViolation("API_KEY_DISABLED", "Customer is disabled");
+        if (!decision.allowed()) throw new ApiKeyViolation("API_KEY_USER_INVALID", decision.reason());
         userBinding = requested;
         version++;
         domainEvents.add(new ApiKeyBound(aggregateId(), tenantId, requested.userId(), now));
@@ -74,27 +97,33 @@ public final class ApiKeyBinding {
     }
 
     public void disable(String reason, Instant now) {
-        if (status == ApiKeyLifecycleStatus.DELETED) throw new IllegalStateException("Deleted API-Key cannot be disabled");
+        if (status == ApiKeyLifecycleStatus.DELETED) throw new ApiKeyViolation("API_KEY_DELETED", "Deleted API-Key cannot be disabled");
         if (status == ApiKeyLifecycleStatus.DISABLED) return;
         status = ApiKeyLifecycleStatus.DISABLED;
+        customer = customer.withEnabled(false);
         version++;
         domainEvents.add(new ApiKeyDisabled(aggregateId(), tenantId, reason == null ? "" : reason, now));
     }
 
     public void enable(Instant now) {
-        if (status == ApiKeyLifecycleStatus.DELETED) throw new IllegalStateException("Deleted API-Key cannot be enabled");
+        if (status == ApiKeyLifecycleStatus.DELETED) throw new ApiKeyViolation("API_KEY_DELETED", "Deleted API-Key cannot be enabled");
         if (status == ApiKeyLifecycleStatus.ENABLED) return;
         status = ApiKeyLifecycleStatus.ENABLED;
+        customer = customer.withEnabled(true);
         version++;
         domainEvents.add(new ApiKeyEnabled(aggregateId(), tenantId, now));
     }
 
     public void softDelete(Instant now) {
-        if (userBinding != null) throw new IllegalStateException("API-Key must be unbound before deletion");
+        if (userBinding != null) throw new ApiKeyViolation("API_KEY_BOUND", "API-Key must be unbound before deletion");
         if (status == ApiKeyLifecycleStatus.DELETED) return;
         status = ApiKeyLifecycleStatus.DELETED;
         version++;
-        domainEvents.add(new ApiKeyDeleted(aggregateId(), tenantId, now));
+        domainEvents.add(new ApiKeyDeleted(aggregateId(), tenantId, appKey.value(), now));
+    }
+
+    public boolean effectiveAccess(ApiKeyAccess access) {
+        return effectiveAccess(access.tenantActive() && access.subscriptionActive(), access.userActive());
     }
 
     public boolean effectiveAccess(boolean tenantActive, boolean userActive) {
@@ -103,7 +132,7 @@ public final class ApiKeyBinding {
     }
 
     private void ensureMutable() {
-        if (status == ApiKeyLifecycleStatus.DELETED) throw new IllegalStateException("Deleted API-Key cannot change");
+        if (status == ApiKeyLifecycleStatus.DELETED) throw new ApiKeyViolation("API_KEY_DELETED", "Deleted API-Key cannot change");
     }
 
     private String aggregateId() { return Long.toString(id.value()); }

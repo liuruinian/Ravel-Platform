@@ -9,4 +9,5 @@ public record EncryptedApiSecret(String value) {
     }
 
     public static EncryptedApiSecret of(String value) { return new EncryptedApiSecret(value); }
+    @Override public String toString() { return "[REDACTED]"; }
 }

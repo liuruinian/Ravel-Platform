@@ -7,4 +7,5 @@ public interface ApiKeySecretProtector {
     EncryptedApiSecret encrypt(String plainSecret, String keyVersion);
     String decrypt(EncryptedApiSecret encryptedSecret);
     PlainApiSecret generatePlainSecret();
+    String currentKeyVersion();
 }

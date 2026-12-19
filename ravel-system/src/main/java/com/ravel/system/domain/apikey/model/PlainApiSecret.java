@@ -7,4 +7,5 @@ public record PlainApiSecret(String value) {
         Objects.requireNonNull(value, "plainSecret");
         if (value.isBlank()) throw new IllegalArgumentException("Plain API secret cannot be blank");
     }
+    @Override public String toString() { return "[REDACTED]"; }
 }

@@ -1,7 +1,5 @@
 package com.ravel.system.domain.apikey.model;
 
-import java.util.Objects;
-
 public final class CustomerIdentity {
     private final String customerCode;
     private final String customerName;
@@ -11,6 +9,7 @@ public final class CustomerIdentity {
     private final String contactEmail;
     private final String region;
     private final boolean enabled;
+    private final String remark;
 
     private CustomerIdentity(Builder builder) {
         this.customerCode = required(builder.customerCode, "customerCode", 64);
@@ -21,6 +20,7 @@ public final class CustomerIdentity {
         this.contactEmail = optional(builder.contactEmail, 128);
         this.region = optional(builder.region, 64);
         this.enabled = builder.enabled;
+        this.remark = optional(builder.remark, 500);
     }
 
     public static Builder builder() { return new Builder(); }
@@ -31,19 +31,26 @@ public final class CustomerIdentity {
     public String contactPhone() { return contactPhone; }
     public String contactEmail() { return contactEmail; }
     public String region() { return region; }
+    public String remark() { return remark; }
     public boolean enabled() { return enabled; }
 
+    CustomerIdentity withEnabled(boolean value) {
+        return builder().customerCode(customerCode).customerName(customerName).customerType(customerType)
+                .contactPerson(contactPerson).contactPhone(contactPhone).contactEmail(contactEmail)
+                .region(region).remark(remark).enabled(value).build();
+    }
+
     private static String required(String value, String name, int max) {
-        Objects.requireNonNull(value, name);
+        if (value == null) throw new ApiKeyViolation("API_KEY_CUSTOMER_INVALID", name + " is required");
         String normalized = value.trim();
-        if (normalized.isEmpty() || normalized.length() > max) throw new IllegalArgumentException(name + " length is invalid");
+        if (normalized.isEmpty() || normalized.length() > max) throw new ApiKeyViolation("API_KEY_CUSTOMER_INVALID", name + " length is invalid");
         return normalized;
     }
 
     private static String optional(String value, int max) {
         if (value == null) return "";
         String normalized = value.trim();
-        if (normalized.length() > max) throw new IllegalArgumentException("Customer field length is invalid");
+        if (normalized.length() > max) throw new ApiKeyViolation("API_KEY_CUSTOMER_INVALID", "Customer field length is invalid");
         return normalized;
     }
 
@@ -56,6 +63,8 @@ public final class CustomerIdentity {
         private String contactEmail;
         private String region;
         private boolean enabled = true;
+        private String remark;
+        public Builder remark(String value) { remark = value; return this; }
         public Builder customerCode(String value) { customerCode = value; return this; }
         public Builder customerName(String value) { customerName = value; return this; }
         public Builder customerType(String value) { customerType = value; return this; }

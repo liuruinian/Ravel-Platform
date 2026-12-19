@@ -62,7 +62,7 @@ class ApiKeyBindingTest {
                         .build(), NOW);
 
         assertThatThrownBy(() -> binding.bindToUser(UserBinding.of(9L, "demo"), OwnershipDecision.allow(), NOW))
-                .isInstanceOf(IllegalStateException.class)
+                .isInstanceOf(com.ravel.system.domain.apikey.model.ApiKeyViolation.class)
                 .hasMessageContaining("Customer is disabled");
         ApiKeyBinding active = aggregate();
         assertThatThrownBy(() -> active.bindToUser(UserBinding.of(9L, "demo"), OwnershipDecision.deny("user inactive"), NOW))
@@ -76,7 +76,7 @@ class ApiKeyBindingTest {
         ApiKeyBinding binding = aggregate();
         binding.bindToUser(UserBinding.of(9L, "demo"), OwnershipDecision.allow(), NOW);
 
-        assertThatThrownBy(() -> binding.softDelete(NOW)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> binding.softDelete(NOW)).isInstanceOf(com.ravel.system.domain.apikey.model.ApiKeyViolation.class);
         binding.unbind("admin", NOW);
         binding.rotateSecret(EncryptedApiSecret.of("AK:v2:new-ciphertext"), NOW);
         assertThat(binding.secret().value()).startsWith("AK:v2:");
@@ -101,5 +101,3 @@ class ApiKeyBindingTest {
                 .build(), NOW);
     }
 }
-
-

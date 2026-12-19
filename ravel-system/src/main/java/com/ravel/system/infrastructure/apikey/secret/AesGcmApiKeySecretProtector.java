@@ -5,8 +5,6 @@ import com.ravel.system.domain.apikey.model.PlainApiSecret;
 import com.ravel.system.domain.apikey.port.ApiKeySecretProtector;
 
 import javax.crypto.Cipher;
-import javax.crypto.KeyGenerator;
-import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
@@ -24,9 +22,11 @@ public final class AesGcmApiKeySecretProtector implements ApiKeySecretProtector 
     public AesGcmApiKeySecretProtector(String base64Key, String currentKeyVersion) {
         this.key = Base64.getDecoder().decode(base64Key);
         if (key.length != 16 && key.length != 24 && key.length != 32) throw new IllegalArgumentException("AES key must be 128, 192 or 256 bits");
-        if (currentKeyVersion == null || currentKeyVersion.isBlank()) throw new IllegalArgumentException("key version is required");
+        if (currentKeyVersion == null || !currentKeyVersion.matches("[A-Za-z0-9_-]{1,32}")) throw new IllegalArgumentException("key version is required");
         this.currentKeyVersion = currentKeyVersion;
     }
+
+    @Override public String currentKeyVersion() { return currentKeyVersion; }
 
     @Override
     public EncryptedApiSecret encrypt(String plainSecret, String keyVersion) {

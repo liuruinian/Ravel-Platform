@@ -5,5 +5,6 @@ import java.time.Instant;
 public interface ApiKeyDomainEvent {
     String eventType();
     String aggregateId();
+    String tenantId();
     Instant occurredAt();
 }
