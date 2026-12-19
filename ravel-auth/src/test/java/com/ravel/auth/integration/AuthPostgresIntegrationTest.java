@@ -48,6 +48,35 @@ class AuthPostgresIntegrationTest {
         registry.add("ravel.security.jwt.secret", () -> "integration-secret-should-be-replaced-32-bytes");
     }
 
+    @Autowired com.ravel.auth.persistence.UserAccountMapper accounts;
+    @Autowired org.springframework.jdbc.core.JdbcTemplate sql;
+    @Autowired org.apache.ibatis.session.SqlSession session;
+
+    @Test
+    @org.springframework.transaction.annotation.Transactional
+    void disabledOrDeletedRolesCannotIssuePermissions() {
+        var id = accounts.findByTenantAndUsername("demo", "admin").getId();
+        sql.update("""
+                INSERT INTO ravel_permission(tenant_id,permission_code,permission_type,resource_code,action_code)
+                VALUES ('demo','api-key:rotate','API','api-key','rotate')
+                """);
+        sql.update("""
+                INSERT INTO ravel_role_permission(tenant_id,role_id,permission_id)
+                SELECT 'demo',ur.role_id,p.id FROM ravel_user_role ur JOIN ravel_permission p ON p.tenant_id=ur.tenant_id
+                 WHERE ur.tenant_id='demo' AND ur.user_id=? AND p.permission_code='api-key:rotate'
+                """, id);
+        org.assertj.core.api.Assertions.assertThat(accounts.findPermissions("demo",id)).contains("api-key:rotate");
+        sql.update("UPDATE ravel_role SET status='DISABLED' WHERE tenant_id='demo'");
+        // The role update used JDBC. Simulate the next authentication request, outside MyBatis' local cache.
+        session.clearCache();
+        org.assertj.core.api.Assertions.assertThat(accounts.findPermissions("demo",id)).isEmpty();
+        sql.update("UPDATE ravel_role SET status='ACTIVE', deleted_at=now() WHERE tenant_id='demo'");
+        // The role update used JDBC. Simulate the next authentication request, outside MyBatis' local cache.
+        session.clearCache();
+        org.assertj.core.api.Assertions.assertThat(accounts.findRoleCodes("demo",id)).isEmpty();
+        org.assertj.core.api.Assertions.assertThat(accounts.findPermissions("demo",id)).isEmpty();
+    }
+
     @Test
     void loginLoadsUserAndRolesFromPostgres() throws Exception {
         mockMvc.perform(post("/api/auth/login")
