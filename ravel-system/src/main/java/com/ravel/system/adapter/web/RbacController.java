@@ -54,6 +54,11 @@ public class RbacController {
         return ok(null, request);
     }
 
+    @GetMapping("/users/{id}/roles")
+    public ApiResponse<List<Long>> userRoleIds(@PathVariable Long id, HttpServletRequest request) {
+        return ok(service.listUserRoleIds(id), request);
+    }
+
     @GetMapping("/organizations")
     public ApiResponse<List<OrganizationView>> organizations(HttpServletRequest request) {
         return ok(queries.listOrganizations(), request);
@@ -90,6 +95,11 @@ public class RbacController {
     public ApiResponse<Void> assignRoleMenus(@PathVariable Long id, @Valid @RequestBody IdList body, HttpServletRequest request) {
         service.assignRoleMenus(id, body.ids());
         return ok(null, request);
+    }
+
+    @GetMapping("/roles/{id}/menus")
+    public ApiResponse<List<Long>> roleMenuIds(@PathVariable Long id, HttpServletRequest request) {
+        return ok(service.listRoleMenuIds(id), request);
     }
 
     @GetMapping("/permissions")

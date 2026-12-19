@@ -59,6 +59,10 @@ public class RbacApplicationService {
         users.assignUserRoles(userId, roleIds);
     }
 
+    public List<Long> listUserRoleIds(Long userId) {
+        return users.listRoleIds(userId);
+    }
+
     public List<OrganizationPO> listOrganizations() {
         return organizations.listOrganizations();
     }
@@ -85,6 +89,10 @@ public class RbacApplicationService {
 
     public void assignRoleMenus(Long roleId, List<Long> menuIds) {
         roles.assignRoleMenus(roleId, menuIds);
+    }
+
+    public List<Long> listRoleMenuIds(Long roleId) {
+        return roles.listMenuIds(roleId);
     }
 
     public void assignRolePermissions(Long roleId, List<Long> permissionIds) {

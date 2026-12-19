@@ -80,6 +80,12 @@ seata:
     tm-rollback-retry-count: 3
 
 ravel:
+  minio:
+    endpoint: ${MINIO_ENDPOINT:http://127.0.0.1:9000}
+    access-key: ${MINIO_ACCESS_KEY:change-me}
+    secret-key: ${MINIO_SECRET_KEY:change-me}
+    region: ${MINIO_REGION:cn-dev-1}
+    bucket: ${MINIO_BUCKET:ravel-platform}
   tenant:
     retention-days: ${RAVEL_TENANT_RETENTION_DAYS:30}
     cleanup:

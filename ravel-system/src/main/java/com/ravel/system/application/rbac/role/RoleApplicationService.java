@@ -111,6 +111,11 @@ public class RoleApplicationService {
         return relations.findPermissionIdsByRole(tenantId(), role.getId());
     }
 
+    public List<Long> listMenuIds(Long roleId) {
+        RolePO role = findRole(roleId);
+        return relations.findMenuIdsByRole(tenantId(), role.getId());
+    }
+
     private RolePO findRole(Long id) {
         RolePO role = roles.selectOne(new LambdaQueryWrapper<RolePO>()
                 .eq(RolePO::getTenantId, tenantId())

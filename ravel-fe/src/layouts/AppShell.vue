@@ -22,6 +22,11 @@
           <component :is="item.icon" :size="18" :stroke-width="1.8"/>
           <span v-if="!collapsed">{{ item.label }}</span>
         </RouterLink>
+        <p v-if="!collapsed" class="nav-label nav-label-spaced">运营工具</p>
+        <RouterLink v-for="item in operationsNav" :key="item.to" :to="item.to" active-class="active" class="nav-item">
+          <component :is="item.icon" :size="18" :stroke-width="1.8"/>
+          <span v-if="!collapsed">{{ item.label }}</span>
+        </RouterLink>
       </nav>
       <div v-if="!collapsed" class="sidebar-footer">
         <div class="status-dot"><span></span> 所有系统运行正常</div>
@@ -71,11 +76,16 @@ import {useRoute, useRouter} from 'vue-router'
 import {useAuthStore} from '@/stores/auth'
 import {systemApi, type Tenant} from '@/api/system'
 import {
+  Activity,
   Bell,
   Building2,
+  CalendarClock,
+  Code2,
   ChevronDown,
   ChevronRight,
   FolderTree,
+  Files,
+  KeyRound,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -104,7 +114,12 @@ const currentTitle = computed(() => String(route.meta.title ?? ({
   roles: '角色管理',
   menus: '菜单管理',
   permissions: '权限策略',
+  assignments: '授权中心',
   packages: '产品包',
+  files: '文件管理',
+  'code-generation': '代码生成',
+  scheduler: '调度任务',
+  'api-usage': 'API 调用量',
 } as Record<string, string>)[String(route.name)] ?? '工作台'))
 const primaryNav = [
   {to: '/dashboard', label: '工作台', icon: LayoutDashboard},
@@ -117,6 +132,13 @@ const governanceNav = [
   {to: '/roles', label: '角色管理', icon: ShieldCheck},
   {to: '/menus', label: '菜单管理', icon: Menu},
   {to: '/permissions', label: '权限策略', icon: ShieldCheck},
+  {to: '/assignments', label: '授权中心', icon: KeyRound},
+]
+const operationsNav = [
+  {to: '/files', label: '文件管理', icon: Files},
+  {to: '/code-generation', label: '代码生成', icon: Code2},
+  {to: '/scheduler', label: '调度任务', icon: CalendarClock},
+  {to: '/api-usage', label: 'API 调用量', icon: Activity},
 ]
 
 function logout() {

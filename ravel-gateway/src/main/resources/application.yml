@@ -34,6 +34,18 @@ spring:
               uri: lb://ravel-system
               predicates:
                 - Path=/api/system/**
+            - id: ravel-file
+              uri: lb://ravel-system
+              predicates:
+                - Path=/api/files/**
+            - id: ravel-generator
+              uri: lb://ravel-system
+              predicates:
+                - Path=/api/generator/**
+            - id: ravel-scheduler
+              uri: lb://ravel-system
+              predicates:
+                - Path=/api/scheduler/**
           globalcors:
             cors-configurations:
               '[/**]':

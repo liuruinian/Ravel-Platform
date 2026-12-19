@@ -40,6 +40,21 @@ export type Permission = {
     resourceCode: string; actionCode?: string; rowPolicyMode?: 'DSL' | 'SQL'; rowPolicyExpression?: string
     fieldName?: string; fieldMaskStrategy?: 'MASK' | 'HASH' | 'PARTIAL' | 'HIDDEN'; status: string
 }
+export type FileAsset = {
+    id: string; name: string; objectKey: string; contentType: string; size: number
+    uploadedAt: string; uploadedBy?: string; status: string
+}
+export type GeneratorProject = {
+    id: string; name: string; description?: string; databaseType: string; tableName: string
+    packageName: string; updatedAt: string; status: string
+}
+export type ScheduledJob = {
+    id: string; name: string; cronExpression: string; handler: string; status: 'RUNNING' | 'PAUSED' | 'ERROR'
+    lastRunAt?: string; nextRunAt?: string; lastResult?: string
+}
+export type ApiUsagePoint = { date: string; requests: number; errors: number; latencyMs: number }
+export type ApiUsageSummary = { totalRequests: number; successRate: number; averageLatencyMs: number; quotaLimit: number; points: ApiUsagePoint[] }
+export type QuotaUsage = { quotaCode: string; usedAmount: number; quotaLimit: number; remainingAmount: number }
 
 export const systemApi = {
     listTenants: () => requestData<Tenant[]>(http.get('/system/tenants')),
@@ -77,5 +92,19 @@ export const systemApi = {
     assignRolePermissions: (id: number, ids: number[]) => requestData<void>(http.put(`/system/roles/${id}/permissions`, {ids})),
     rolePermissionIds: (id: number) => requestData<number[]>(http.get(`/system/roles/${id}/permissions`)),
     assignRoleMenus: (id: number, ids: number[]) => requestData<void>(http.put(`/system/roles/${id}/menus`, {ids})),
+    roleMenuIds: (id: number) => requestData<number[]>(http.get(`/system/roles/${id}/menus`)),
     assignUserRoles: (id: number, ids: number[]) => requestData<void>(http.put(`/system/users/${id}/roles`, {ids})),
+    userRoleIds: (id: number) => requestData<number[]>(http.get(`/system/users/${id}/roles`)),
+    listFiles: () => requestData<FileAsset[]>(http.get('/files/assets')),
+    uploadFile: (payload: FormData) => requestData<FileAsset>(http.post('/files/assets', payload, {headers: {'Content-Type': 'multipart/form-data'}})),
+    deleteFile: (id: string) => requestData<void>(http.delete(`/files/assets/${id}`)),
+    listGeneratorProjects: () => requestData<GeneratorProject[]>(http.get('/generator/projects')),
+    createGeneratorProject: (payload: Record<string, unknown>) => requestData<GeneratorProject>(http.post('/generator/projects', payload)),
+    previewGeneratorProject: (id: string) => requestData<Record<string, string>[]>(http.post(`/generator/projects/${id}/preview`)),
+    listScheduledJobs: () => requestData<ScheduledJob[]>(http.get('/scheduler/jobs')),
+    createScheduledJob: (payload: Record<string, unknown>) => requestData<ScheduledJob>(http.post('/scheduler/jobs', payload)),
+    toggleScheduledJob: (id: string, status: ScheduledJob['status']) => requestData<ScheduledJob>(http.patch(`/scheduler/jobs/${id}/status`, {status})),
+    runScheduledJob: (id: string) => requestData<ScheduledJob>(http.post(`/scheduler/jobs/${id}/run`)),
+    apiUsage: (range = '7d') => requestData<ApiUsageSummary>(http.get('/system/api-usage', {params: {range}})),
+    quotaUsage: () => requestData<QuotaUsage[]>(http.get('/system/quotas')),
 }

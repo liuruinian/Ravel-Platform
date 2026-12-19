@@ -18,7 +18,7 @@ Alibaba、Nacos、Spring Security、MyBatis-Plus、动态数据源、PostgreSQL�
 | `ravel-auth`                            | 基于 MyBatis-Plus 的持久化用户登录、角色权限加载和 JWT 签发     |
 | `ravel-system`                          | 租户与 IAM 微服务，包含组织、用户、角色、菜单、产品包、CQRS 和 RBAC   |
 | `ravel-deploy`                          | Docker Compose、服务镜像构建和 Kubernetes 基础清单      |
-| `ravel-fe`                              | Vue 3 + TypeScript SaaS 管理控制台，包含登录、工作台和治理中心 |
+| `ravel-fe`                              | Vue 3 + TypeScript SaaS 管理控制台，包含登录、工作台、治理中心和运营工具 |
 
 架构约束和演进路线见 [ARCHITECTURE.md](ARCHITECTURE.md)。
 
@@ -155,6 +155,11 @@ REDIS_NODES=106.75.31.183:6371,106.75.31.183:6372,106.75.31.183:6373,106.75.31.1
 REDIS_USERNAME=admin
 REDIS_PASSWORD=CHANGE_ME
 RAVEL_JWT_SECRET=CHANGE_ME_WITH_AT_LEAST_32_RANDOM_BYTES
+MINIO_ENDPOINT=http://127.0.0.1:9000
+MINIO_ACCESS_KEY=CHANGE_ME
+MINIO_SECRET_KEY=CHANGE_ME
+MINIO_REGION=cn-dev-1
+MINIO_BUCKET=ravel-platform
 ```
 
 ## 构建
@@ -225,7 +230,9 @@ Authorization: Bearer <accessToken>
 ## 前端控制台
 
 `ravel-fe` 使用 Vue 3、TypeScript、Vite、Pinia、Vue Router、Lucide 图标和 Naive UI。UI
-采用深色治理侧栏、浅色内容画布、渐变品牌视觉和卡片式数据层级，包含登录页、工作台、企业管理、用户管理、组织架构、角色管理、菜单管理和产品包页面。
+采用深色治理侧栏、浅色内容画布、渐变品牌视觉和卡片式数据层级，包含登录页、工作台、企业管理、用户管理、组织架构、角色管理、菜单管理、授权中心、产品包、文件管理、代码生成、调度任务和 API 调用量页面。
+
+运营工具的领域边界和接口契约见 [docs/frontend-operations-domain-contract.md](docs/frontend-operations-domain-contract.md)。文件管理通过 `ravel-system` 的文件适配器访问 MinIO，文件二进制不进入数据库，文件元数据和租户归属写入 `ravel_file_asset`。
 
 前端开发命令如下。
 

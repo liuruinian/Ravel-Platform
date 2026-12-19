@@ -119,6 +119,11 @@ public class UserApplicationService {
         }
     }
 
+    public List<Long> listRoleIds(Long userId) {
+        UserPO user = findUser(userId);
+        return relations.findRoleIdsByUser(tenantId(), user.getId());
+    }
+
     private UserPO findUser(Long id) {
         UserPO user = users.selectOne(new LambdaQueryWrapper<UserPO>()
                 .eq(UserPO::getTenantId, tenantId())
