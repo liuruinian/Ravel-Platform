@@ -1,5 +1,6 @@
 package com.ravel.system.infrastructure.apikey.query;
 
+import com.ravel.apisix.config.ApisixTargets;
 import com.ravel.system.application.apikey.ApiKeyScope;
 import com.ravel.system.application.apikey.port.ApiKeyRouteQuotaPolicy;
 import com.ravel.system.application.apikey.query.*;
@@ -17,24 +18,35 @@ import java.sql.SQLException;
 
 @Repository
 public class ApiKeyQueryRepositoryImpl implements ApiKeyQueryRepository, ApiKeyAuthorizationQueryRepository {
-    private static final String BASE = """
-            SELECT k.*, s.sync_status, s.retry_count, s.last_error
+    private static final String SCOPE = """
               FROM ravel_api_key_state k LEFT JOIN ravel_gateway_sync_state s
                 ON s.aggregate_type='ApiKey' AND s.aggregate_id=k.id::text AND s.tenant_id=k.tenant_id
              WHERE k.tenant_id=? AND k.del_flag='0'
             """;
+    private static final String BASE = "SELECT k.*,s.sync_status,s.retry_count,s.last_error " + SCOPE;
     private static final String FILTER = """
              AND (?='ALL' OR CASE k.status WHEN 1 THEN 'ENABLED' ELSE 'DISABLED' END=?)
              AND position(lower(?) in lower(concat_ws(' ', k.customer_code, k.customer_name, k.app_key, k.username))) > 0
             """;
+    private final ApisixTargets targets;
     private final JdbcTemplate sql;
     private final ApiKeyRouteGrantMapper grants;
     private final ApiKeyRouteQuotaPolicy quota;
 
-    public ApiKeyQueryRepositoryImpl(JdbcTemplate sql, ApiKeyRouteGrantMapper grants, ApiKeyRouteQuotaPolicy quota) {
+    public ApiKeyQueryRepositoryImpl(JdbcTemplate sql, ApiKeyRouteGrantMapper grants, ApiKeyRouteQuotaPolicy quota, ApisixTargets targets) {
+        this.targets = targets;
         this.sql = sql;
         this.grants = grants;
         this.quota = quota;
+    }
+
+    @Override public ApiKeySummaryView summary(GetApiKeySummaryQuery query) {
+        return sql.queryForObject("""
+                SELECT count(*), count(*) FILTER (WHERE k.bind_status=1),
+                       count(*) FILTER (WHERE coalesce(s.sync_status,'PENDING') IN ('PENDING','RUNNING')),
+                       count(*) FILTER (WHERE s.sync_status IN ('FAILED','DEAD'))
+                """ + SCOPE, (row,i) -> new ApiKeySummaryView(row.getLong(1),row.getLong(2),row.getLong(3),
+                row.getLong(4),!targets.clients().isEmpty()), ApiKeyScope.require(query.tenantId()));
     }
 
     @Override @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -42,9 +54,16 @@ public class ApiKeyQueryRepositoryImpl implements ApiKeyQueryRepository, ApiKeyA
         String tenant = ApiKeyScope.require(query.tenantId());
         String status = query.status();
         String keyword = query.keyword().strip();
-        long total = sql.queryForObject("SELECT count(*) FROM ravel_api_key_state k WHERE k.tenant_id=? AND k.del_flag='0'"
-                + FILTER, Long.class, tenant, status, status, keyword);
-        var items = sql.query(BASE + FILTER + " ORDER BY k.id DESC LIMIT ? OFFSET ?", this::map,
+        String group = switch (query.group()) {
+            case "BOUND" -> " AND k.bind_status=1";
+            case "PENDING" -> " AND coalesce(s.sync_status,'PENDING') IN ('PENDING','RUNNING')";
+            case "FAILED" -> " AND s.sync_status IN ('FAILED','DEAD')";
+            case "ALL" -> "";
+            default -> throw new ApiKeyViolation("API_KEY_GROUP_INVALID","Unknown API-Key filter");
+        };
+        long total = sql.queryForObject("SELECT count(*) " + SCOPE + FILTER + group, Long.class,
+                tenant, status, status, keyword);
+        var items = sql.query(BASE + FILTER + group + " ORDER BY k.id DESC LIMIT ? OFFSET ?", this::map,
                 tenant, status, status, keyword, query.size(), (long) (query.page() - 1) * query.size());
         return new PageResult<>(items, total, query.page(), query.size());
     }

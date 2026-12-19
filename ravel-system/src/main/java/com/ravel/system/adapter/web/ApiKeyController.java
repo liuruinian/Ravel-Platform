@@ -36,9 +36,16 @@ public class ApiKeyController extends GatewayEndpoint {
     public ApiResponse<PageResult<ApiKeyView>> list(@RequestParam(required = false) String tenantId,
             @RequestParam(defaultValue = "") @Size(max = 128) String keyword,
             @RequestParam(defaultValue = "ALL") @Pattern(regexp = "ALL|ENABLED|DISABLED") String status,
+            @RequestParam(defaultValue = "ALL") @Pattern(regexp = "ALL|BOUND|PENDING|FAILED") String group,
             @RequestParam(defaultValue = "1") @Positive int page,
             @RequestParam(defaultValue = "25") @Min(1) @Max(200) int size, HttpServletRequest request) {
-        return ok(queries.page(new ListApiKeysQuery(tenant(tenantId), keyword, status, page, size)), request);
+        return ok(queries.page(new ListApiKeysQuery(tenant(tenantId), keyword, status, group, page, size)), request);
+    }
+
+    @GetMapping("/summary")
+    @PreAuthorize("@apiAccess.can(authentication, 'api-key:read')")
+    public ApiResponse<ApiKeySummaryView> summary(@RequestParam(required = false) String tenantId, HttpServletRequest request) {
+        return ok(queries.summary(new GetApiKeySummaryQuery(tenant(tenantId))), request);
     }
 
     @GetMapping("/{id}")

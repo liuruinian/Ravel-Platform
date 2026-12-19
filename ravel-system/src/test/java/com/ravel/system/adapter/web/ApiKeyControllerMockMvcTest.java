@@ -82,6 +82,12 @@ class ApiKeyControllerMockMvcTest {
                 .andExpect(jsonPath("$.data.items[0].contactEmail").value("****************"));
         mvc.perform(get(KEYS).with(user("demo", "PERM_api-key:read", "PERM_api-key:update")))
                 .andExpect(jsonPath("$.data.items[0].contactEmail").value("team@example.org"));
+        mvc.perform(get(KEYS+"/summary").with(reader)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(1)).andExpect(jsonPath("$.data.bound").value(0))
+                .andExpect(jsonPath("$.data.pending").value(1)).andExpect(jsonPath("$.data.gatewayConfigured").value(false));
+        mvc.perform(get(KEYS+"?group=BOUND").with(reader)).andExpect(jsonPath("$.data.total").value(0));
+        mvc.perform(get(KEYS+"?group=PENDING").with(reader)).andExpect(jsonPath("$.data.total").value(1));
+        mvc.perform(get(KEYS+"/summary?tenantId=platform").with(reader)).andExpect(status().isForbidden());
         for (String endpoint : List.of("bind","unbind","enable","disable","rotate-secret")) {
             mvc.perform(post(KEYS+"/"+id+"/"+endpoint).with(reader).contentType("application/json")
                     .content("{\"tenantId\":\"demo\",\"expectedVersion\":0,\"userId\":1}")).andExpect(status().isForbidden());
