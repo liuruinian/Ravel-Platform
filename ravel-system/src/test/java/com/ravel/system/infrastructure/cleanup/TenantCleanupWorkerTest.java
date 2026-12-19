@@ -30,6 +30,8 @@ class TenantCleanupWorkerTest {
         order.verify(mapper).deleteRolePermissions("expired");
         order.verify(mapper).deleteUserRoles("expired");
         order.verify(mapper).deleteRoleMenus("expired");
+        order.verify(mapper).purgeApiKeyGrants("expired");
+        order.verify(mapper).anonymizeApiKeys("expired");
         order.verify(mapper).deleteOutboxEvents("expired");
         order.verify(mapper).deleteInboxEvents("expired");
         order.verify(mapper).clearOrganizationParents("expired");

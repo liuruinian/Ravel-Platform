@@ -12,7 +12,11 @@ import java.util.List;
 public interface TenantCleanupMapper {
     @Select("SELECT * FROM ravel_tenant WHERE status = 'DELETED' "
             + "AND purge_after IS NOT NULL AND purge_after <= CURRENT_TIMESTAMP "
-            + "ORDER BY purge_after, id LIMIT #{limit}")
+            + "AND NOT EXISTS (SELECT 1 FROM ravel_gateway_sync_state s WHERE s.tenant_id=ravel_tenant.id "
+            + "AND s.aggregate_type='ApiKey' AND s.sync_status<>'SUCCEEDED') "
+            + "AND NOT EXISTS (SELECT 1 FROM ravel_api_key_watch w JOIN apisix_ak_custom_binds k ON w.id=k.id "
+            + "WHERE w.tenant_id=ravel_tenant.id AND k.watched_access IS DISTINCT FROM w.signature) "
+            + "ORDER BY purge_after, id LIMIT #{limit} FOR UPDATE SKIP LOCKED")
     List<TenantPO> selectDueTenants(@Param("limit") int limit);
 
     @Delete("DELETE FROM ravel_role_permission WHERE tenant_id = #{tenantId}")
@@ -23,6 +27,19 @@ public interface TenantCleanupMapper {
 
     @Delete("DELETE FROM ravel_role_menu WHERE tenant_id = #{tenantId}")
     int deleteRoleMenus(@Param("tenantId") String tenantId);
+
+    @Delete("DELETE FROM ravel_api_key_route_grant WHERE tenant_id=#{tenantId}")
+    int purgeApiKeyGrants(String tenantId);
+
+    // Keep the globally reserved AppKey. No customer data or recoverable secret survives retention.
+    @Update("""
+            UPDATE apisix_ak_custom_binds SET status=0,del_flag='1',user_id=NULL,bind_status=0,bind_by='',
+                   bind_time=NULL,unbind_time=NULL,customer_code=id::text,customer_name='',customer_type='',
+                   contact_person='',contact_phone='',contact_email='',region='',remark='',ext_json=NULL,
+                   secret_key='AK:removed',create_by='',update_by='',version=version+1,watched_access=NULL
+             WHERE tenant_id=#{tenantId}
+            """)
+    int anonymizeApiKeys(String tenantId);
 
     @Delete("DELETE FROM ravel_outbox_event WHERE tenant_id = #{tenantId}")
     int deleteOutboxEvents(@Param("tenantId") String tenantId);

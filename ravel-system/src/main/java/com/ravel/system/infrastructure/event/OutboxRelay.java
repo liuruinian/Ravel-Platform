@@ -1,17 +1,19 @@
 package com.ravel.system.infrastructure.event;
 
+import com.ravel.security.context.TenantContext;
+import com.ravel.security.context.TenantExecutionContext;
+import com.ravel.system.application.event.DeliveryFailure;
 import com.ravel.system.application.event.OutboxMessage;
 import com.ravel.system.application.event.port.OutboxEventTransport;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import java.util.UUID;
 
-import java.util.List;
-
-/**
- * Polls the transactional outbox and records retry/dead-letter state transitions.
- */
+/** Claim and acknowledge with independent atomic statements. No transaction is held across remote calls. */
 @Component
 public class OutboxRelay {
     private final OutboxEventMapper mapper;
@@ -29,29 +31,32 @@ public class OutboxRelay {
     }
 
     @Scheduled(fixedDelayString = "${ravel.outbox.poll-delay-ms:5000}")
-    @Transactional
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public void relay() {
-        List<OutboxEventPO> pending = mapper.selectPending(batchSize);
-        for (OutboxEventPO event : pending) {
-            if (mapper.claim(event.getId()) != 1) {
+        mapper.releaseExpiredClaims();
+        for (var event : mapper.selectPending(batchSize, transport.pausedAggregates())) {
+            String token = UUID.randomUUID().toString();
+            try {
+                if (mapper.claim(event.getId(), token) != 1) continue;
+            } catch (DuplicateKeyException alreadyInFlight) {
+                // Another replica owns this aggregate and will release its unique lease.
                 continue;
             }
+            var previous = TenantContext.getExecutionContext();
             try {
+                TenantContext.setExecutionContext(event.getTenantId() == null ? null
+                        : new TenantExecutionContext(event.getTenantId(), "outbox", false, false, "outbox"));
                 transport.publish(new OutboxMessage(event.getId(), event.getTenantId(), event.getAggregateType(),
                         event.getAggregateId(), event.getEventType(), event.getSchemaVersion(), event.getPayload(),
-                        event.getOccurredAt()));
-                mapper.markPublished(event.getId());
-            } catch (RuntimeException exception) {
-                mapper.markFailed(event.getId(), safeMessage(exception), maxAttempts);
+                        event.getOccurredAt(), token));
+                mapper.markPublished(event.getId(), token);
+            } catch (RuntimeException error) {
+                boolean terminal = error instanceof DeliveryFailure failure && !failure.retryable();
+                String code = error instanceof DeliveryFailure ? error.getMessage() : error.getClass().getSimpleName();
+                mapper.markFailed(event.getId(), token, code, terminal ? 1 : maxAttempts);
+            } finally {
+                TenantContext.setExecutionContext(previous);
             }
         }
-    }
-
-    private String safeMessage(RuntimeException exception) {
-        String message = exception.getMessage();
-        if (message == null || message.isBlank()) {
-            return exception.getClass().getName();
-        }
-        return message.length() > 4000 ? message.substring(0, 4000) : message;
     }
 }

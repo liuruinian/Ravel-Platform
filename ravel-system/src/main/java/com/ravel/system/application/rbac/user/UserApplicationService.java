@@ -1,5 +1,6 @@
 package com.ravel.system.application.rbac.user;
 
+import com.ravel.system.application.apikey.port.ApiKeyLifecycle;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.ravel.common.exception.RavelException;
 import com.ravel.security.context.TenantContext;
@@ -21,6 +22,7 @@ import java.util.List;
 
 @Service
 public class UserApplicationService {
+    private final ApiKeyLifecycle apiKeys;
     private final UserMapper users;
     private final OrganizationMapper organizations;
     private final RoleMapper roles;
@@ -30,7 +32,8 @@ public class UserApplicationService {
 
     public UserApplicationService(UserMapper users, OrganizationMapper organizations, RoleMapper roles,
                                   RbacRelationMapper relations, PasswordEncoder passwordEncoder,
-                                  SubscriptionApplicationService subscriptions) {
+                                  SubscriptionApplicationService subscriptions, ApiKeyLifecycle apiKeys) {
+        this.apiKeys = apiKeys;
         this.users = users;
         this.organizations = organizations;
         this.roles = roles;
@@ -90,6 +93,7 @@ public class UserApplicationService {
             user.setPasswordHash(passwordEncoder.encode(command.password()));
         }
         users.updateById(user);
+        apiKeys.userChanged(user.getTenantId(), id);
         return user;
     }
 
@@ -99,6 +103,7 @@ public class UserApplicationService {
         user.setStatus("DELETED");
         user.setDeletedAt(Instant.now());
         users.updateById(user);
+        apiKeys.userChanged(user.getTenantId(), id);
     }
 
     @Transactional

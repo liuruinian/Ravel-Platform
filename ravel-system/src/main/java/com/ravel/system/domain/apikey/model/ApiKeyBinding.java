@@ -123,7 +123,8 @@ public final class ApiKeyBinding {
     }
 
     public boolean effectiveAccess(ApiKeyAccess access) {
-        return effectiveAccess(access.tenantActive() && access.subscriptionActive(), access.userActive());
+        return access.allowsConsumer(status == ApiKeyLifecycleStatus.DELETED,
+                status == ApiKeyLifecycleStatus.ENABLED && customer.enabled(), isBound());
     }
 
     public boolean effectiveAccess(boolean tenantActive, boolean userActive) {

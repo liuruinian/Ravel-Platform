@@ -1,5 +1,6 @@
 package com.ravel.system.application.rbac.subscription;
 
+import com.ravel.system.application.apikey.port.ApiKeyLifecycle;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -25,6 +26,7 @@ import java.util.List;
 
 @Service
 public class SubscriptionApplicationService {
+    private final ApiKeyLifecycle apiKeys;
     private final ProductPackageMapper packages;
     private final TenantPackageMapper tenantPackages;
     private final UserMapper users;
@@ -41,7 +43,8 @@ public class SubscriptionApplicationService {
                                           ObjectMapper objectMapper,
                                           @Value("${ravel.subscription.grace-days:7}") int graceDays,
                                           @Value("${ravel.subscription.default-days:365}") int defaultDays,
-                                          @Value("${ravel.subscription.downgrade-remediation-days:30}") int remediationDays) {
+                                          @Value("${ravel.subscription.downgrade-remediation-days:30}") int remediationDays, ApiKeyLifecycle apiKeys) {
+        this.apiKeys = apiKeys;
         this.packages = packages;
         this.tenantPackages = tenantPackages;
         this.users = users;
@@ -119,6 +122,7 @@ public class SubscriptionApplicationService {
             tenantPackages.updateById(assignment);
         }
         syncQuotaUsage(tenant, product, activeUsers);
+        apiKeys.tenantChanged(tenant, "SubscriptionChanged");
         return assignment;
     }
 

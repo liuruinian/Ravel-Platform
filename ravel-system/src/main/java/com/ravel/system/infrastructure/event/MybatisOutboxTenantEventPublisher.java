@@ -1,5 +1,6 @@
 package com.ravel.system.infrastructure.event;
 
+import com.ravel.system.application.apikey.port.ApiKeyLifecycle;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ravel.system.application.tenant.port.TenantEventPublisher;
 import com.ravel.system.domain.tenant.TenantDomainEvent;
@@ -11,10 +12,12 @@ import java.util.UUID;
 
 @Component
 public class MybatisOutboxTenantEventPublisher implements TenantEventPublisher {
+    private final ApiKeyLifecycle apiKeys;
     private final OutboxEventMapper mapper;
     private final ObjectMapper objectMapper;
 
-    public MybatisOutboxTenantEventPublisher(OutboxEventMapper mapper, ObjectMapper objectMapper) {
+    public MybatisOutboxTenantEventPublisher(OutboxEventMapper mapper, ObjectMapper objectMapper, ApiKeyLifecycle apiKeys) {
+        this.apiKeys = apiKeys;
         this.mapper = mapper;
         this.objectMapper = objectMapper;
     }
@@ -40,6 +43,7 @@ public class MybatisOutboxTenantEventPublisher implements TenantEventPublisher {
             mapper.insertEvent(record.getId(), record.getTenantId(), record.getAggregateType(), record.getAggregateId(),
                     record.getEventType(), record.getSchemaVersion(), record.getPayload(), record.getStatus(),
                     record.getRetryCount(), record.getOccurredAt());
+            apiKeys.tenantChanged(event.tenantId(), event.eventType());
         }
     }
 }

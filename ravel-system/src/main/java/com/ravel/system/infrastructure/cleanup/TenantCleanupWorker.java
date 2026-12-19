@@ -35,6 +35,8 @@ public class TenantCleanupWorker {
         mapper.deleteRolePermissions(tenantId);
         mapper.deleteUserRoles(tenantId);
         mapper.deleteRoleMenus(tenantId);
+        mapper.purgeApiKeyGrants(tenantId);
+        mapper.anonymizeApiKeys(tenantId);
         mapper.deleteOutboxEvents(tenantId);
         mapper.deleteInboxEvents(tenantId);
         mapper.deletePermissions(tenantId);
