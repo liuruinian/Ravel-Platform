@@ -1,0 +1,34 @@
+import {createRouter, createWebHistory} from 'vue-router'
+import {useAuthStore} from '@/stores/auth'
+
+const router = createRouter({
+    history: createWebHistory(),
+    routes: [
+        {path: '/login', name: 'login', component: () => import('@/views/LoginView.vue'), meta: {public: true}},
+        {
+            path: '/', component: () => import('@/layouts/AppShell.vue'), children: [
+                {path: '', redirect: '/dashboard'},
+                {path: 'dashboard', name: 'dashboard', component: () => import('@/views/DashboardView.vue')},
+                {path: 'tenants', name: 'tenants', component: () => import('@/views/TenantsView.vue')},
+                {path: 'users', name: 'users', component: () => import('@/views/UsersView.vue')},
+                {
+                    path: 'organizations',
+                    name: 'organizations',
+                    component: () => import('@/views/OrganizationsView.vue')
+                },
+                {path: 'roles', name: 'roles', component: () => import('@/views/RolesView.vue')},
+                {path: 'menus', name: 'menus', component: () => import('@/views/MenusView.vue')},
+                {path: 'permissions', name: 'permissions', component: () => import('@/views/PermissionsView.vue')},
+                {path: 'packages', name: 'packages', component: () => import('@/views/PackagesView.vue')},
+            ],
+        },
+    ],
+})
+
+router.beforeEach((to) => {
+    const auth = useAuthStore()
+    if (!to.meta.public && !auth.isAuthenticated) return {name: 'login', query: {redirect: to.fullPath}}
+    if (to.name === 'login' && auth.isAuthenticated) return {name: 'dashboard'}
+})
+
+export default router

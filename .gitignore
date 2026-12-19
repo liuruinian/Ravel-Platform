@@ -1,0 +1,28 @@
+# Maven
+**/target/
+.mvn/timing.properties
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+*.local.yml
+*.local.yaml
+
+# Logs and runtime files
+*.log
+logs/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Frontend build artifacts
+ravel-fe/node_modules/
+ravel-fe/dist/
+*.tsbuildinfo

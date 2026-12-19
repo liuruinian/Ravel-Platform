@@ -1,0 +1,66 @@
+name: ravel-observability
+
+services:
+  sentinel:
+    image: bladex/sentinel-dashboard:1.8.7
+    profiles: [ observability ]
+    ports:
+      - "8858:8858"
+
+  seata:
+    image: seataio/seata-server:2.0.0
+    profiles: [ observability ]
+    environment:
+      SEATA_IP: seata
+      SEATA_PORT: 8091
+      STORE_MODE: file
+    ports:
+      - "7091:7091"
+      - "8091:8091"
+
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.17.0
+    profiles: [ observability ]
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: "false"
+      ES_JAVA_OPTS: -Xms512m -Xmx512m
+    ports:
+      - "9200:9200"
+    volumes:
+      - ravel-elasticsearch:/usr/share/elasticsearch/data
+
+  kibana:
+    image: docker.elastic.co/kibana/kibana:8.17.0
+    profiles: [ observability ]
+    environment:
+      ELASTICSEARCH_HOSTS: http://elasticsearch:9200
+    depends_on:
+      - elasticsearch
+    ports:
+      - "5601:5601"
+
+  skywalking-oap:
+    image: apache/skywalking-oap-server:10.2.0
+    profiles: [ observability ]
+    environment:
+      SW_STORAGE: elasticsearch
+      SW_STORAGE_ES_CLUSTER_NODES: elasticsearch:9200
+    depends_on:
+      - elasticsearch
+    ports:
+      - "11800:11800"
+      - "12800:12800"
+
+  skywalking-ui:
+    image: apache/skywalking-ui:10.2.0
+    profiles: [ observability ]
+    environment:
+      SW_OAP_ADDRESS: http://skywalking-oap:12800
+    depends_on:
+      - skywalking-oap
+    ports:
+      - "8088:8080"
+
+volumes:
+  ravel-elasticsearch:

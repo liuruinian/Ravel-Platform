@@ -1,0 +1,42 @@
+package com.ravel.system.infrastructure.event;
+
+import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import org.apache.ibatis.annotations.*;
+
+import java.util.List;
+
+@Mapper
+public interface OutboxEventMapper extends BaseMapper<OutboxEventPO> {
+    @Insert("INSERT INTO ravel_outbox_event "
+            + "(id, tenant_id, aggregate_type, aggregate_id, event_type, schema_version, payload, status, retry_count, occurred_at) "
+            + "VALUES (#{id}, #{tenantId}, #{aggregateType}, #{aggregateId}, #{eventType}, #{schemaVersion}, "
+            + "CAST(#{payload} AS jsonb), #{status}, #{retryCount}, #{occurredAt})")
+    int insertEvent(@Param("id") String id, @Param("tenantId") String tenantId,
+                    @Param("aggregateType") String aggregateType, @Param("aggregateId") String aggregateId,
+                    @Param("eventType") String eventType, @Param("schemaVersion") Integer schemaVersion,
+                    @Param("payload") String payload, @Param("status") String status,
+                    @Param("retryCount") Integer retryCount, @Param("occurredAt") java.time.Instant occurredAt);
+
+    @Select("SELECT * FROM ravel_outbox_event "
+            + "WHERE (status = 'NEW' OR (status = 'FAILED' AND (next_retry_at IS NULL OR next_retry_at <= CURRENT_TIMESTAMP))) "
+            + "ORDER BY occurred_at, id LIMIT #{limit}")
+    List<OutboxEventPO> selectPending(@Param("limit") int limit);
+
+    @Update("UPDATE ravel_outbox_event SET status = 'PUBLISHING' "
+            + "WHERE id = #{id} AND status IN ('NEW', 'FAILED')")
+    int claim(@Param("id") String id);
+
+    @Update("UPDATE ravel_outbox_event SET status = 'PUBLISHED', published_at = CURRENT_TIMESTAMP, "
+            + "last_error = NULL, next_retry_at = NULL WHERE id = #{id} AND status = 'PUBLISHING'")
+    int markPublished(@Param("id") String id);
+
+    @Update("UPDATE ravel_outbox_event SET retry_count = retry_count + 1, last_error = #{error}, "
+            + "status = CASE WHEN retry_count + 1 >= #{maxAttempts} THEN 'DEAD' ELSE 'FAILED' END, "
+            + "next_retry_at = CASE WHEN retry_count + 1 >= #{maxAttempts} THEN NULL "
+            + "ELSE CURRENT_TIMESTAMP + (POWER(2, LEAST(retry_count, 8)) * INTERVAL '5 seconds') END "
+            + "WHERE id = #{id} AND status = 'PUBLISHING'")
+    int markFailed(@Param("id") String id, @Param("error") String error, @Param("maxAttempts") int maxAttempts);
+
+    @Select("SELECT COUNT(*) FROM ravel_outbox_event WHERE status = 'DEAD'")
+    long countDeadLetters();
+}

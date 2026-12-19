@@ -1,0 +1,17 @@
+# Build one Ravel microservice from the repository root.
+ARG SERVICE_MODULE=ravel-auth
+
+FROM maven:3.9.16-eclipse-temurin-21 AS build
+ARG SERVICE_MODULE
+WORKDIR /workspace
+COPY . .
+RUN mvn -pl ${SERVICE_MODULE} -am -DskipTests package \
+    && mkdir -p /out \
+    && cp ${SERVICE_MODULE}/target/${SERVICE_MODULE}-0.1.0-SNAPSHOT.jar /out/app.jar
+
+FROM eclipse-temurin:21-jre
+WORKDIR /app
+COPY --from=build /out/app.jar /app/app.jar
+ENV JAVA_OPTS="-XX:MaxRAMPercentage=75 -XX:+UseG1GC"
+EXPOSE 8080
+ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar /app/app.jar"]

@@ -1,0 +1,7 @@
+.git
+.idea
+**/target
+ravel-fe/node_modules
+ravel-fe/dist
+ravel-fe/.vite
+*.log

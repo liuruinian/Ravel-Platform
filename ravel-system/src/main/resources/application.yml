@@ -1,0 +1,120 @@
+spring:
+  application:
+    name: ravel-system
+  config:
+    import: optional:nacos:${spring.application.name}.yaml?group=${NACOS_GROUP:RAVEL}
+  datasource:
+    dynamic:
+      primary: master
+      strict: true
+      p6spy: false
+      hikari:
+        max-pool-size: ${DB_POOL_MAX:20}
+        min-idle: ${DB_POOL_MIN:5}
+      datasource:
+        master:
+          url: jdbc:postgresql://${DB_HOST:127.0.0.1}:${DB_PORT:5432}/${DB_NAME:ravel}
+          username: ${DB_USERNAME:postgres}
+          password: ${DB_PASSWORD:change-me}
+          driver-class-name: org.postgresql.Driver
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+    table: ravel_system_flyway_history
+    url: jdbc:postgresql://${DB_HOST:127.0.0.1}:${DB_PORT:5432}/${DB_NAME:ravel}
+    user: ${DB_USERNAME:postgres}
+    password: ${DB_PASSWORD:change-me}
+  data:
+    redis:
+      client-name: ravel-system
+      cluster:
+        nodes: ${REDIS_NODES:127.0.0.1:6379}
+      username: ${REDIS_USERNAME:}
+      password: ${REDIS_PASSWORD:}
+  cloud:
+    compatibility-verifier:
+      enabled: false
+    nacos:
+      discovery:
+        server-addr: ${NACOS_SERVER_ADDR:127.0.0.1:8848}
+        username: ${NACOS_USERNAME:nacos}
+        password: ${NACOS_PASSWORD:nacos}
+        namespace: ${NACOS_DISCOVERY_NAMESPACE:public}
+        group: ${NACOS_GROUP:RAVEL}
+      config:
+        server-addr: ${NACOS_SERVER_ADDR:127.0.0.1:8848}
+        username: ${NACOS_USERNAME:nacos}
+        password: ${NACOS_PASSWORD:nacos}
+        namespace: ${NACOS_CONFIG_NAMESPACE:public}
+        group: ${NACOS_GROUP:RAVEL}
+    sentinel:
+      enabled: ${RAVEL_SENTINEL_ENABLED:true}
+      eager: ${RAVEL_SENTINEL_EAGER:true}
+      transport:
+        dashboard: ${SENTINEL_DASHBOARD:127.0.0.1:8858}
+        port: ${SENTINEL_TRANSPORT_PORT:8719}
+
+logging:
+  structured:
+    format:
+      console: ${LOG_STRUCTURED_FORMAT:ecs}
+  include-application-name: true
+
+skywalking:
+  agent:
+    service-name: ${SW_AGENT_NAME:${spring.application.name}}
+    collector:
+      backend-service: ${SW_AGENT_COLLECTOR_BACKEND_SERVICES:127.0.0.1:11800}
+
+seata:
+  enabled: ${RAVEL_SEATA_ENABLED:false}
+  application-id: ${spring.application.name}
+  tx-service-group: ${SEATA_TX_SERVICE_GROUP:ravel_tx_group}
+  service:
+    vgroup-mapping:
+      ravel_tx_group: ${SEATA_GROUP:default}
+  client:
+    rm-report-success-enable: true
+    rm-table-meta-check-enable: false
+    tm-commit-retry-count: 3
+    tm-rollback-retry-count: 3
+
+ravel:
+  tenant:
+    retention-days: ${RAVEL_TENANT_RETENTION_DAYS:30}
+    cleanup:
+      cron: ${RAVEL_TENANT_CLEANUP_CRON:0 0 2 * * *}
+      batch-size: ${RAVEL_TENANT_CLEANUP_BATCH_SIZE:20}
+  subscription:
+    default-days: ${RAVEL_SUBSCRIPTION_DEFAULT_DAYS:365}
+    grace-days: ${RAVEL_SUBSCRIPTION_GRACE_DAYS:7}
+    downgrade-remediation-days: ${RAVEL_SUBSCRIPTION_DOWNGRADE_REMEDIATION_DAYS:30}
+  security:
+    platform-tenant-id: ${RAVEL_PLATFORM_TENANT_ID:platform}
+    jwt:
+      secret: ${RAVEL_JWT_SECRET:change-me-change-me-change-me-change-me}
+  outbox:
+    poll-delay-ms: ${RAVEL_OUTBOX_POLL_DELAY_MS:5000}
+    batch-size: ${RAVEL_OUTBOX_BATCH_SIZE:100}
+    max-attempts: ${RAVEL_OUTBOX_MAX_ATTEMPTS:8}
+
+server:
+  port: ${SERVER_PORT:8082}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+mybatis-plus:
+  mapper-locations: classpath*:/mapper/**/*.xml
+  configuration:
+    map-underscore-to-camel-case: true
+  global-config:
+    db-config:
+      id-type: input

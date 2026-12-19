@@ -1,0 +1,82 @@
+spring:
+  application:
+    name: ravel-gateway
+  config:
+    import: optional:nacos:${spring.application.name}.yaml?group=${NACOS_GROUP:RAVEL}
+  cloud:
+    compatibility-verifier:
+      enabled: false
+    nacos:
+      discovery:
+        server-addr: ${NACOS_SERVER_ADDR:127.0.0.1:8848}
+        username: ${NACOS_USERNAME:nacos}
+        password: ${NACOS_PASSWORD:nacos}
+        namespace: ${NACOS_DISCOVERY_NAMESPACE:public}
+        group: ${NACOS_GROUP:RAVEL}
+      config:
+        server-addr: ${NACOS_SERVER_ADDR:127.0.0.1:8848}
+        username: ${NACOS_USERNAME:nacos}
+        password: ${NACOS_PASSWORD:nacos}
+        namespace: ${NACOS_CONFIG_NAMESPACE:public}
+        group: ${NACOS_GROUP:RAVEL}
+    gateway:
+      server:
+        webflux:
+          discovery:
+            locator:
+              enabled: false
+          routes:
+            - id: ravel-auth
+              uri: lb://ravel-auth
+              predicates:
+                - Path=/api/auth/**
+            - id: ravel-system
+              uri: lb://ravel-system
+              predicates:
+                - Path=/api/system/**
+          globalcors:
+            cors-configurations:
+              '[/**]':
+                allowedOriginPatterns: "${CORS_ALLOWED_ORIGINS:http://localhost:[*],http://127.0.0.1:[*]}"
+                allowedMethods: "GET,POST,PUT,PATCH,DELETE,OPTIONS"
+                allowedHeaders: "*"
+                allowCredentials: true
+    sentinel:
+      enabled: ${RAVEL_SENTINEL_ENABLED:true}
+      eager: ${RAVEL_SENTINEL_EAGER:true}
+      transport:
+        dashboard: ${SENTINEL_DASHBOARD:127.0.0.1:8858}
+        port: ${SENTINEL_TRANSPORT_PORT:8720}
+
+logging:
+  structured:
+    format:
+      console: ${LOG_STRUCTURED_FORMAT:ecs}
+  include-application-name: true
+
+skywalking:
+  agent:
+    service-name: ${SW_AGENT_NAME:${spring.application.name}}
+    collector:
+      backend-service: ${SW_AGENT_COLLECTOR_BACKEND_SERVICES:127.0.0.1:11800}
+
+server:
+  port: ${SERVER_PORT:8080}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+ravel:
+  security:
+    tenant-header: ${RAVEL_TENANT_HEADER:X-Tenant-Id}
+    platform-tenant-id: ${RAVEL_PLATFORM_TENANT_ID:platform}
+    jwt:
+      secret: ${RAVEL_JWT_SECRET:change-me-change-me-change-me-change-me}
+
