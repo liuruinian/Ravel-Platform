@@ -23,6 +23,7 @@
         <module>ravel-api</module>
         <module>ravel-starters/ravel-security-starter</module>
         <module>ravel-starters/ravel-storage-starter</module>
+        <module>ravel-starters/ravel-apisix-starter</module>
         <module>ravel-gateway</module>
         <module>ravel-auth</module>
         <module>ravel-system</module>
@@ -134,6 +135,8 @@
         </pluginManagement>
     </build>
 </project>
+
+
 
 
 

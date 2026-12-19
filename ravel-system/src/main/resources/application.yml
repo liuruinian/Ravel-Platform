@@ -80,6 +80,20 @@ seata:
     tm-rollback-retry-count: 3
 
 ravel:
+  apisix:
+    enabled: ${RAVEL_APISIX_ENABLED:true}
+    targets:
+      - code: ${RAVEL_APISIX_TARGET_CODE:local}
+        admin-url: ${RAVEL_APISIX_ADMIN_URL:http://127.0.0.1:9180}
+        admin-api-key: ${RAVEL_APISIX_ADMIN_KEY:}
+        connect-timeout: ${RAVEL_APISIX_CONNECT_TIMEOUT:2s}
+        read-timeout: ${RAVEL_APISIX_READ_TIMEOUT:5s}
+    openapi:
+      allowed-upstreams: ${RAVEL_APISIX_ALLOWED_UPSTREAMS:https://api.example.com:443}
+    api-key:
+      kek: ${RAVEL_API_KEY_KEK:}
+      kek-version: ${RAVEL_API_KEY_KEK_VERSION:v1}
+      audit-retention-days: ${RAVEL_API_KEY_AUDIT_RETENTION_DAYS:365}
   storage:
     endpoint: ${MINIO_ENDPOINT:http://127.0.0.1:9000}
     access-key: ${MINIO_ACCESS_KEY:change-me}
@@ -134,3 +148,5 @@ mybatis-plus:
   global-config:
     db-config:
       id-type: input
+
+
