@@ -1,151 +1,172 @@
 <template>
-  <div class="app-shell">
-    <aside :class="{ collapsed }" class="sidebar">
-      <div class="brand-row">
-        <div class="brand-mark">R</div>
-        <div v-if="!collapsed" class="brand-copy"><strong>Ravel</strong><span>Control plane</span></div>
-        <button v-if="!collapsed" class="icon-button sidebar-toggle" title="收起导航" @click="collapsed = true">
-          <PanelLeftClose :size="17"/>
+  <div class="app-shell" :class="{ 'sidebar-collapsed': collapsed, 'mobile-nav-open': mobileNavOpen }">
+    <button v-if="mobileNavOpen" class="nav-scrim" aria-label="关闭导航" @click="mobileNavOpen = false" />
+
+    <aside class="sidebar" :class="{ collapsed }">
+      <div class="sidebar-brand">
+        <div class="brand-mark" aria-hidden="true"><span>R</span></div>
+        <div v-if="sidebarExpanded" class="brand-copy">
+          <strong>Ravel</strong>
+          <span>Control plane</span>
+        </div>
+        <button v-if="sidebarExpanded && !mobileNavOpen" class="icon-button sidebar-toggle" title="收起导航" @click="toggleSidebar">
+          <PanelLeftClose :size="17" />
         </button>
       </div>
-      <button v-if="collapsed" class="icon-button collapsed-toggle" title="展开导航" @click="collapsed = false">
-        <PanelLeftOpen :size="18"/>
+      <button v-if="collapsed && !mobileNavOpen" class="icon-button collapsed-toggle" title="展开导航" @click="toggleSidebar">
+        <PanelLeftOpen :size="18" />
       </button>
-      <nav class="side-nav">
-        <p v-if="!collapsed" class="nav-label">工作区</p>
-        <RouterLink v-for="item in primaryNav" :key="item.to" :to="item.to" active-class="active" class="nav-item">
-          <component :is="item.icon" :size="18" :stroke-width="1.8"/>
-          <span v-if="!collapsed">{{ item.label }}</span>
-        </RouterLink>
-        <p v-if="!collapsed" class="nav-label nav-label-spaced">治理中心</p>
-        <RouterLink v-for="item in governanceNav" :key="item.to" :to="item.to" active-class="active" class="nav-item">
-          <component :is="item.icon" :size="18" :stroke-width="1.8"/>
-          <span v-if="!collapsed">{{ item.label }}</span>
-        </RouterLink>
-        <p v-if="!collapsed" class="nav-label nav-label-spaced">运营工具</p>
-        <RouterLink v-for="item in operationsNav" :key="item.to" :to="item.to" active-class="active" class="nav-item">
-          <component :is="item.icon" :size="18" :stroke-width="1.8"/>
-          <span v-if="!collapsed">{{ item.label }}</span>
-        </RouterLink>
+
+      <div v-if="sidebarExpanded" class="workspace-card">
+        <div class="workspace-avatar"><Building2 :size="15" /></div>
+        <div class="workspace-copy"><span>当前工作空间</span><strong>{{ auth.tenantId }}</strong></div>
+        <span class="workspace-live" title="空间运行正常" />
+      </div>
+
+      <nav class="side-nav" aria-label="主导航">
+        <div v-for="group in navGroups" :key="group.label" class="nav-group">
+          <p v-if="sidebarExpanded" class="nav-label">{{ group.label }}</p>
+          <RouterLink
+            v-for="item in group.items"
+            :key="item.to"
+            :to="item.to"
+            active-class="active"
+            class="nav-item"
+            :title="sidebarExpanded ? undefined : item.label"
+            @click="mobileNavOpen = false"
+          >
+            <span class="nav-icon"><component :is="item.icon" :size="17" :stroke-width="1.9" /></span>
+            <span v-if="sidebarExpanded" class="nav-text">{{ item.label }}</span>
+            <span v-if="sidebarExpanded && item.badge" class="nav-badge">{{ item.badge }}</span>
+          </RouterLink>
+        </div>
       </nav>
-      <div v-if="!collapsed" class="sidebar-footer">
-        <div class="status-dot"><span></span> 所有系统运行正常</div>
-        <div class="version-label">Ravel v0.1 · SaaS platform</div>
+
+      <div v-if="sidebarExpanded" class="sidebar-footer">
+        <div class="system-status"><span class="status-dot" /><span><b>系统运行正常</b><small>所有服务均已连接</small></span></div>
+        <div class="sidebar-version"><span>Ravel Platform</span><span>v0.1</span></div>
       </div>
     </aside>
 
     <main class="main-canvas">
       <header class="topbar">
-        <div class="breadcrumbs"><span>Ravel</span>
-          <ChevronRight :size="15"/>
-          <strong>{{ currentTitle }}</strong></div>
+        <div class="topbar-left">
+          <button class="mobile-menu-button icon-button" aria-label="打开导航" @click="mobileNavOpen = true"><Menu :size="20" /></button>
+          <div class="breadcrumbs">
+            <span class="breadcrumb-root">Ravel</span>
+            <ChevronRight :size="14" />
+            <span class="breadcrumb-section">{{ currentSection }}</span>
+            <ChevronRight :size="14" />
+            <strong>{{ currentTitle }}</strong>
+          </div>
+        </div>
         <div class="topbar-actions">
-          <div class="tenant-switcher-wrap">
-          <button class="tenant-switcher" :class="{clickable: canSwitchTenant}" :disabled="!canSwitchTenant" @click="toggleTenantMenu">
-            <Building2 :size="16"/>
-            <span>{{ auth.tenantId }}</span>
-            <ChevronDown :size="14"/>
+          <button class="command-trigger" @click="commandOpen = true">
+            <Search :size="15" /><span>搜索功能、页面或成员</span><kbd>⌘ K</kbd>
           </button>
-          <div v-if="tenantMenuOpen" class="tenant-menu">
-            <div class="tenant-menu-title">切换企业空间</div>
-            <button v-for="tenant in tenants" :key="tenant.id" class="tenant-menu-item" :class="{selected: tenant.id === auth.tenantId}" @click="selectTenant(tenant.id)"><span><strong>{{ tenant.name }}</strong><small>{{ tenant.id }}</small></span><span v-if="tenant.id === auth.tenantId" class="tenant-check">✓</span></button>
+          <button class="topbar-icon icon-button" title="帮助中心"><CircleHelp :size="18" /></button>
+          <button class="topbar-icon icon-button" title="通知">
+            <Bell :size="18" /><i class="notification-dot" />
+          </button>
+          <div class="tenant-switcher-wrap">
+            <button class="tenant-switcher" :class="{ clickable: canSwitchTenant }" :disabled="!canSwitchTenant" @click="toggleTenantMenu">
+              <Building2 :size="15" /><span>{{ auth.tenantId }}</span><ChevronDown :size="14" />
+            </button>
+            <div v-if="tenantMenuOpen" class="tenant-menu">
+              <div class="tenant-menu-title">切换工作空间</div>
+              <button v-for="tenant in tenants" :key="tenant.id" class="tenant-menu-item" :class="{ selected: tenant.id === auth.tenantId }" @click="selectTenant(tenant.id)">
+                <span><strong>{{ tenant.name }}</strong><small>{{ tenant.id }}</small></span>
+                <span v-if="tenant.id === auth.tenantId" class="tenant-check">✓</span>
+              </button>
+            </div>
           </div>
-          </div>
-          <button class="icon-button" title="通知">
-            <Bell :size="18"/>
-            <i class="notification-dot"></i></button>
           <div class="profile-menu">
             <div class="avatar">{{ auth.username.slice(0, 1).toUpperCase() }}</div>
-            <div class="profile-text"><strong>{{ auth.username }}</strong><small>平台管理员</small></div>
-            <button class="icon-button" title="退出登录" @click="logout">
-              <LogOut :size="17"/>
-            </button>
+            <div class="profile-text"><strong>{{ auth.username }}</strong><small>{{ isPlatformAdmin ? '平台管理员' : '企业管理员' }}</small></div>
+            <button class="icon-button logout-button" title="退出登录" @click="logout"><LogOut :size="16" /></button>
           </div>
         </div>
       </header>
-      <div class="page-content">
-        <RouterView/>
-      </div>
+
+      <div class="page-content"><RouterView /></div>
     </main>
+
+    <div v-if="commandOpen" class="command-backdrop" @click.self="closeCommand">
+      <div class="command-dialog" role="dialog" aria-modal="true" aria-label="快速导航">
+        <div class="command-input-wrap"><Search :size="18" /><input ref="commandInput" v-model="commandKeyword" autofocus placeholder="跳转到页面或搜索功能…" @keydown.esc="closeCommand" /></div>
+        <div class="command-caption">快速导航 <span>使用搜索快速打开工作区页面</span></div>
+        <div class="command-results">
+          <button v-for="item in commandResults" :key="item.to" class="command-item" @click="runCommand(item.to)">
+            <span class="command-item-icon"><component :is="item.icon" :size="16" /></span><span>{{ item.label }}</span><ArrowUpRight :size="14" />
+          </button>
+          <div v-if="!commandResults.length" class="command-empty">没有找到匹配的页面</div>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 
 <script lang="ts" setup>
-import {computed, ref} from 'vue'
-import {useRoute, useRouter} from 'vue-router'
-import {useAuthStore} from '@/stores/auth'
-import {systemApi, type Tenant} from '@/api/system'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { useAuthStore } from '@/stores/auth'
+import { systemApi, type Tenant } from '@/api/system'
 import {
-  Activity,
-  Bell,
-  Building2,
-  CalendarClock,
-  Code2,
-  ChevronDown,
-  ChevronRight,
-  FolderTree,
-  Files,
-  KeyRound,
-  LayoutDashboard,
-  LogOut,
-  Menu,
-  PackageOpen,
-  PanelLeftClose,
-  PanelLeftOpen,
-  ShieldCheck,
-  UsersRound,
+  Activity, ArrowUpRight, Bell, Building2, CalendarClock, ChevronDown, ChevronRight, CircleHelp, Code2,
+  Files, FolderTree, KeyRound, LayoutDashboard, LogOut, Menu, PackageOpen, PanelLeftClose, PanelLeftOpen,
+  Search, ShieldCheck, UsersRound,
 } from 'lucide-vue-next'
 
-const collapsed = ref(false)
+type NavItem = { to: string; label: string; icon: typeof LayoutDashboard; badge?: string }
+
+const collapsed = ref(localStorage.getItem('ravel.sidebar.collapsed') === 'true')
+const mobileNavOpen = ref(false)
+const sidebarExpanded = computed(() => !collapsed.value || mobileNavOpen.value)
 const tenantMenuOpen = ref(false)
+const commandOpen = ref(false)
+const commandKeyword = ref('')
+const commandInput = ref<HTMLInputElement | null>(null)
 const tenants = ref<Tenant[]>([])
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
-// The token remains platform-scoped after switching the target tenant. Keep the
-// switcher available so an administrator can return to the platform space or
-// move to another tenant without signing in again.
-const canSwitchTenant = computed(() => auth.roles.includes('PLATFORM_ADMIN'))
-const currentTitle = computed(() => String(route.meta.title ?? ({
-  dashboard: '工作台',
-  tenants: '企业管理',
-  users: '用户管理',
-  organizations: '组织架构',
-  roles: '角色管理',
-  menus: '菜单管理',
-  permissions: '权限策略',
-  assignments: '授权中心',
-  packages: '产品包',
-  files: '文件管理',
-  'code-generation': '代码生成',
-  scheduler: '调度任务',
-  'api-usage': 'API 调用量',
-} as Record<string, string>)[String(route.name)] ?? '工作台'))
-const primaryNav = [
-  {to: '/dashboard', label: '工作台', icon: LayoutDashboard},
-  {to: '/tenants', label: '企业管理', icon: Building2},
-  {to: '/packages', label: '产品包', icon: PackageOpen},
-]
-const governanceNav = [
-  {to: '/users', label: '用户管理', icon: UsersRound},
-  {to: '/organizations', label: '组织架构', icon: FolderTree},
-  {to: '/roles', label: '角色管理', icon: ShieldCheck},
-  {to: '/menus', label: '菜单管理', icon: Menu},
-  {to: '/permissions', label: '权限策略', icon: ShieldCheck},
-  {to: '/assignments', label: '授权中心', icon: KeyRound},
-]
-const operationsNav = [
-  {to: '/files', label: '文件管理', icon: Files},
-  {to: '/code-generation', label: '代码生成', icon: Code2},
-  {to: '/scheduler', label: '调度任务', icon: CalendarClock},
-  {to: '/api-usage', label: 'API 调用量', icon: Activity},
-]
 
-function logout() {
-  auth.logout();
-  router.push({name: 'login'})
+const primaryNav: NavItem[] = [
+  { to: '/dashboard', label: '工作台', icon: LayoutDashboard },
+  { to: '/tenants', label: '企业空间', icon: Building2 },
+  { to: '/packages', label: '产品与订阅', icon: PackageOpen },
+]
+const governanceNav: NavItem[] = [
+  { to: '/users', label: '用户管理', icon: UsersRound },
+  { to: '/organizations', label: '组织架构', icon: FolderTree },
+  { to: '/roles', label: '角色管理', icon: ShieldCheck },
+  { to: '/menus', label: '菜单管理', icon: Menu },
+  { to: '/permissions', label: '权限策略', icon: ShieldCheck },
+  { to: '/assignments', label: '授权中心', icon: KeyRound, badge: 'NEW' },
+]
+const operationsNav: NavItem[] = [
+  { to: '/files', label: '文件管理', icon: Files },
+  { to: '/code-generation', label: '代码生成', icon: Code2 },
+  { to: '/scheduler', label: '调度任务', icon: CalendarClock },
+  { to: '/api-usage', label: 'API 调用量', icon: Activity },
+]
+const navGroups = [
+  { label: '工作区', items: primaryNav },
+  { label: '治理中心', items: governanceNav },
+  { label: '运营工具', items: operationsNav },
+]
+const allNavItems = [...primaryNav, ...governanceNav, ...operationsNav]
+const isPlatformAdmin = computed(() => auth.roles.includes('PLATFORM_ADMIN'))
+const canSwitchTenant = computed(() => isPlatformAdmin.value)
+const currentTitle = computed(() => String(route.meta.title ?? ({ dashboard: '工作台', tenants: '企业空间', users: '用户管理', organizations: '组织架构', roles: '角色管理', menus: '菜单管理', permissions: '权限策略', assignments: '授权中心', packages: '产品与订阅', files: '文件管理', 'code-generation': '代码生成', scheduler: '调度任务', 'api-usage': 'API 调用量' } as Record<string, string>)[String(route.name)] ?? '工作台'))
+const currentSection = computed(() => navGroups.find(group => group.items.some(item => item.to === route.path))?.label ?? '工作区')
+const commandResults = computed(() => allNavItems.filter(item => item.label.toLowerCase().includes(commandKeyword.value.trim().toLowerCase())))
+
+function toggleSidebar() {
+  collapsed.value = !collapsed.value
+  localStorage.setItem('ravel.sidebar.collapsed', String(collapsed.value))
 }
-
+function logout() { auth.logout(); router.push({ name: 'login' }) }
 async function toggleTenantMenu() {
   if (!canSwitchTenant.value) return
   tenantMenuOpen.value = !tenantMenuOpen.value
@@ -153,12 +174,10 @@ async function toggleTenantMenu() {
     try { tenants.value = await systemApi.listTenants() } catch { tenantMenuOpen.value = false }
   }
 }
-
-function selectTenant(tenantId: string) {
-  auth.tenantId = tenantId
-  localStorage.setItem('ravel.tenantId', tenantId)
-  tenantMenuOpen.value = false
-  router.go(0)
-}
-
+function selectTenant(tenantId: string) { auth.tenantId = tenantId; localStorage.setItem('ravel.tenantId', tenantId); tenantMenuOpen.value = false; router.go(0) }
+function closeCommand() { commandOpen.value = false; commandKeyword.value = '' }
+function runCommand(to: string) { closeCommand(); router.push(to) }
+function handleShortcut(event: KeyboardEvent) { if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); commandOpen.value = true; nextTick(() => commandInput.value?.focus()) } }
+onMounted(() => window.addEventListener('keydown', handleShortcut))
+onBeforeUnmount(() => window.removeEventListener('keydown', handleShortcut))
 </script>
