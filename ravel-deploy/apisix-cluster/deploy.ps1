@@ -12,6 +12,12 @@ Push-Location $PSScriptRoot
 
 $ns = 'apisix'
 
+function New-ApisixAdminKey {
+    $bytes = New-Object byte[] 16
+    [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+    return ([BitConverter]::ToString($bytes) -replace '-', '').ToLowerInvariant()
+}
+
 function Wait-Rollout([string]$kind, [string]$name, [int]$timeoutSec = 300) {
     kubectl -n $ns rollout status "$kind/$name" --timeout="${timeoutSec}s"
     if ($LASTEXITCODE -ne 0) { throw "$kind/$name 未在 ${timeoutSec}s 内就绪" }
@@ -44,7 +50,16 @@ try {
 
     Write-Host '==> [3/7] namespace / secret'
     kubectl apply -f .\00-namespace.yaml
-    kubectl apply -f .\01-secret.yaml
+    $apisixAdminKey = if ([string]::IsNullOrWhiteSpace($env:APISIX_ADMIN_KEY)) {
+        New-ApisixAdminKey
+    } else {
+        $env:APISIX_ADMIN_KEY
+    }
+    if ($apisixAdminKey -notmatch '^[0-9a-fA-F]{32,}$') {
+        throw 'APISIX_ADMIN_KEY 必须至少包含 32 位十六进制字符'
+    }
+    (Get-Content .\01-secret.yaml -Raw).Replace('CHANGE_ME_APISIX_ADMIN_KEY', $apisixAdminKey) |
+        kubectl apply -f -
 
     Write-Host '==> [4/7] etcd 三节点'
     kubectl apply -f .\02-etcd.yaml
@@ -55,7 +70,8 @@ try {
     kubectl -n $ns exec etcd-0 -- /opt/bitnami/etcd/bin/etcdctl --endpoints=$endpoints endpoint health
 
     Write-Host '==> [5/7] APISIX 三副本'
-    kubectl apply -f .\03-apisix.yaml
+    (Get-Content .\03-apisix.yaml -Raw).Replace('CHANGE_ME_APISIX_ADMIN_KEY', $apisixAdminKey) |
+        kubectl apply -f -
     Wait-Rollout 'deployment' 'apisix' 300
 
     # 01-secret.yaml 与 03-apisix.yaml 里的 admin key 是两处手写，必须一致

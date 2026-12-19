@@ -95,7 +95,7 @@ powershell -ExecutionPolicy Bypass -File .\port-forward.ps1 -Stop
 |------------|---------------------------------------------|-----------------------------------------------------------------------------------------------------------------------|
 | 网关         | `http://localhost:9080`                     | 需带 `Host: demo.local` 或 `Host: route.local`                                                                           |
 | 网关 TLS     | `https://localhost:9443`                    | 默认无证书，配 SSL 后用                                                                                                        |
-| Admin API  | `http://localhost:9180/apisix/admin/routes` | 头 `X-API-KEY: 3f8a1c9e27bd45f6a0c3e5d7b9f12a4c`                                                                       |
+| Admin API  | `http://localhost:9180/apisix/admin/routes` | 头 `X-API-KEY: $env:APISIX_ADMIN_KEY`，或使用部署脚本本次运行生成的密钥 |
 | Dashboard  | `http://localhost:9000`                     | `admin / admin`（在 `04-dashboard.yaml` 里改）；「系统信息 → APISIX 节点」需 `server-info` 插件，已启用；「仪表板」首次需在「设置」页填 Grafana 地址（见踩坑 18） |
 | Grafana    | `http://localhost:3000`                     | `admin / admin`；同时开了匿名只读（`Viewer`），方便 Dashboard iframe 直接嵌入                                                           |
 | Prometheus | `http://localhost:9090`                     | 无需登录；`Status → Targets` 能看到 3 个 APISIX 实例                                                                             |
@@ -107,7 +107,7 @@ powershell -ExecutionPolicy Bypass -File .\port-forward.ps1 -Stop
 # 宿主机验证
 curl.exe -H "Host: demo.local"  http://localhost:9080/
 curl.exe -H "Host: route.local" http://localhost:9080/
-curl.exe -H "X-API-KEY: 3f8a1c9e27bd45f6a0c3e5d7b9f12a4c" http://localhost:9180/apisix/admin/routes
+curl.exe -H "X-API-KEY: $env:APISIX_ADMIN_KEY" http://localhost:9180/apisix/admin/routes
 ```
 
 **集群内应用接入**：`http://apisix-gateway.apisix.svc.cluster.local:9080`。
@@ -415,3 +415,12 @@ kubectl -n apisix delete pod -l app=etcd   # 让 etcd 重新分布
     当 `global_rule` 的 id 去增删，结果 etcd 里出现一条带 `hmac-auth` 的全局规则，所有请求返回
     `401 WWW-Authenticate: hmac`，同时 IC 日志刷 `DELETE /apisix/admin/global_rules/hmac-auth ... 404`。
     删掉该 CR 与该全局规则即恢复（本仓库的演示只用 ApisixRoute 内联方式）。
+### APISIX 管理密钥
+
+部署脚本不会使用仓库中的固定密钥。未设置环境变量时，脚本会为本次部署生成一把随机管理密钥。需要固定密钥时，请在部署前设置 `APISIX_ADMIN_KEY`，值至少包含 32 位十六进制字符。
+
+```powershell
+$env:APISIX_ADMIN_KEY = '替换为你自己的随机十六进制密钥'
+powershell -ExecutionPolicy Bypass -File .\deploy.ps1
+```
+
