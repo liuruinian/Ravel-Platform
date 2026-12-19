@@ -26,8 +26,8 @@ public class ApiKeyGatewayProjectionHandler {
         String tenant = ApiKeyScope.require(event.tenantId());
         var row = sql.query("""
                 SELECT s.*, k.secret_key, ARRAY(
-                    SELECT r.route_code FROM ravel_api_key_route_grant g
-                    JOIN ravel_api_route_catalog r ON r.id=g.route_id
+                    SELECT r.acl_label FROM ravel_api_key_route_grant g
+                    JOIN ravel_api_route_projection r ON r.id=g.route_id
                     WHERE g.api_key_id=k.id AND g.tenant_id=k.tenant_id AND g.status='ACTIVE' AND g.del_flag='0'
                       AND r.status='ACTIVE' AND r.del_flag='0' ORDER BY r.route_code) AS codes
                   FROM ravel_api_key_state s JOIN apisix_ak_custom_binds k ON s.id=k.id AND s.tenant_id=k.tenant_id

@@ -36,6 +36,23 @@ class ApiRouteTest {
         assertThat(disabled.status()).isEqualTo("ACTIVE");
     }
 
+    @Test void reactivationAdvancesTheAclRevisionWithoutChangingTheRouteId() {
+        var route = ApiRoute.restore(7, operation, "ACTIVE", 2, 0);
+        route.calibrate(operation);
+        assertThat(route.aclRevision()).isZero();
+        route.withdraw();
+        route.calibrate(operation);
+        assertThat(route.aclRevision()).isEqualTo(5);
+        var restored = ApiRoute.restore(7, operation, route.status(), route.version(), route.aclRevision());
+        restored.calibrate(operation);
+        assertThat(restored.aclRevision()).isEqualTo(5);
+        restored.disable(6);
+        restored.calibrate(operation);
+        assertThat(restored.aclRevision()).isEqualTo(8);
+        assertThat(restored.operation().routeCode()).isEqualTo(operation.routeCode());
+        assertThatThrownBy(() -> ApiRoute.restore(7,operation,"ACTIVE",2,3)).isInstanceOf(ApiRouteViolation.class);
+    }
+
     @Test void sourceRequiresConfirmationAndCannotDisappearWithLiveRoutes() {
         var settings = new OpenApiSettings("Orders", "orders", "https://api.example.org/openapi.json", null, true);
         var source = OpenApiSource.create("orders", settings);

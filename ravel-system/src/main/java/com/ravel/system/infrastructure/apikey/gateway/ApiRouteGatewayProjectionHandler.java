@@ -24,14 +24,15 @@ public class ApiRouteGatewayProjectionHandler {
     GatewayChange load(OutboxMessage event) {
         if (event.tenantId() != null) throw new DeliveryFailure("API_ROUTE_INVALID_SCOPE", false);
         return sql.query("""
-                SELECT route_code,route_version,http_method,uri_pattern,upstream_url,status,del_flag
-                FROM ravel_api_route_catalog WHERE id=?
+                SELECT route_code,acl_label,route_version,http_method,uri_pattern,upstream_url,status,del_flag
+                FROM ravel_api_route_projection WHERE id=?
                 """, (rs, index) -> {
             String code = rs.getString("route_code");
             long version = rs.getLong("route_version");
             if (!"ACTIVE".equals(rs.getString("status")) || !"0".equals(rs.getString("del_flag"))) {
                 return new GatewayChange(version, client -> client.deleteRoute(code));
             }
+            String aclLabel = rs.getString("acl_label");
             String method = rs.getString("http_method");
             String path = rs.getString("uri_pattern");
             String server = rs.getString("upstream_url");
@@ -39,7 +40,7 @@ public class ApiRouteGatewayProjectionHandler {
                 try {
                     URI upstream = URI.create(server);
                     validator.upstream(upstream);
-                    client.upsertRoute(ApisixRoute.secured(code, method, path, upstream));
+                    client.upsertRoute(ApisixRoute.secured(code, aclLabel, method, path, upstream));
                 } catch (ApiRouteViolation denied) {
                     throw new DeliveryFailure(denied.code(), "OPENAPI_DNS_FAILED".equals(denied.code()));
                 }

@@ -1,0 +1,13 @@
+# Only used alongside Testcontainers and the loopback Admin API test doubles.
+ravel:
+  apisix:
+    enabled: false
+    openapi:
+      allowed-documents: https://localhost:9443
+      allowed-upstreams: https://localhost:9443
+      allow-private-development: true
+    api-key:
+      access-poll-ms: 3600000
+  outbox:
+    max-attempts: 2
+    poll-delay-ms: 3600000

@@ -45,7 +45,8 @@ public class ApiRouteRepositoryImpl implements ApiRouteRepository {
                 row.getString("http_method"), row.getString("uri_pattern"), row.getString("service_name"),
                 row.getString("upstream_url"));
         if (!operation.routeCode().equals(row.getString("route_code"))) throw ApiRouteViolation.conflict();
-        return ApiRoute.restore(row.getLong("id"), operation, row.getString("status"), row.getLong("route_version"));
+        return ApiRoute.restore(row.getLong("id"), operation, row.getString("status"), row.getLong("route_version"),
+                row.getLong("acl_revision"));
     }
 
     @Override @Transactional(propagation = Propagation.MANDATORY)
@@ -63,10 +64,10 @@ public class ApiRouteRepositoryImpl implements ApiRouteRepository {
                         operation.method(), operation.path(), operation.serviceName(), operation.upstream(),
                         route.authRequired(), route.aclEnabled(), actor, actor);
             } else if (sql.update("""
-                        UPDATE ravel_api_route_catalog SET service_name=?,upstream_url=?,status=?,route_version=?,
+                        UPDATE ravel_api_route_catalog SET service_name=?,upstream_url=?,status=?,route_version=?,acl_revision=?,
                                last_sync_status='PENDING',last_sync_error=NULL,updated_at=now(),updated_by=?
                          WHERE id=? AND route_code=? AND route_version=? AND del_flag='0'
-                        """, operation.serviceName(), operation.upstream(), route.status(), route.version(), actor,
+                        """, operation.serviceName(), operation.upstream(), route.status(), route.version(), route.aclRevision(), actor,
                     id, operation.routeCode(), route.version()-1) != 1) {
                 throw ApiRouteViolation.conflict();
             }

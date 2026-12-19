@@ -18,7 +18,13 @@ public record ApisixRoute(String id, String uri, List<String> methods, Map<Strin
     }
 
     public static ApisixRoute secured(String code, String method, String path, URI server) {
+        return secured(code, code, method, path, server);
+    }
+
+    /** The Admin resource ID remains stable. Only labels from the current active lifetime authorize a call. */
+    public static ApisixRoute secured(String code, String aclLabel, String method, String path, URI server) {
         checkId(code);
+        checkId(aclLabel);
         if (!method.matches("GET|POST|DELETE|PUT|OPTIONS|HEAD|PATCH") || !path.startsWith("/")
                 || !PARAMETER.matcher(path).replaceAll("p").matches("[/A-Za-z0-9._~-]+")) {
             throw new IllegalArgumentException("Unsupported route path or method");
@@ -30,7 +36,7 @@ public record ApisixRoute(String id, String uri, List<String> methods, Map<Strin
         var nodes = Map.of(server.getHost() + ":" + port, 1);
         Map<String, Object> upstream = Map.of("type", "roundrobin", "scheme", server.getScheme(),
                 "pass_host", "node", "nodes", nodes);
-        var allow = Map.of("ravel_api_routes", List.of(code), "ravel_route_" + code, List.of("1"));
+        var allow = Map.of("ravel_api_routes", List.of(aclLabel), "ravel_route_" + aclLabel, List.of("1"));
         Map<String, Object> plugins = Map.of(
                 "hmac-auth", Map.of("allowed_algorithms", List.of("hmac-sha256"),
                         "signed_headers", List.of("@request-target", "date"), "hide_credentials", true),
